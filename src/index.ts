@@ -1,4 +1,6 @@
 export { GetPayInCheckout } from './checkout';
+export { CardSaveStatus, cardSaveFromCheckout, isCardSaved, readCardSave } from './cardSave';
+export type { CardSaveResult, CardSaveStatusName } from './cardSave';
 
 export { GetPayInProvider } from './components/GetPayInProvider';
 export { GetPayInCheckoutView } from './components/GetPayInCheckoutView';
@@ -29,7 +31,16 @@ export {
   GetPayInSessionBusyError,
 } from './errors';
 
-export { readCheckoutResult, resolveReturn, matchesReturnUrl } from './core/returnUrl';
+export {
+  invoiceBoundTo,
+  invoiceIdInCheckoutUrl,
+  matchesReturnUrl,
+  readCheckoutResult,
+  readReturnClaim,
+  readReturnInvoiceId,
+  resolveReturn,
+  returnLinkAnswers,
+} from './core/returnUrl';
 export type { ReturnResolution } from './core/returnUrl';
 export { resolvePresentation } from './core/presentation';
 export { classifyNavigation } from './core/navigation';

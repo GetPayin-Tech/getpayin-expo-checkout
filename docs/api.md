@@ -29,6 +29,53 @@ Every failure arrives as a rejection, so one `catch` covers them all.
 | `headerShown`       | `boolean`               | `true`              | Show the top bar, which is the payer's only way to close the checkout. The bar is shown anyway if the checkout fails to load, so a failure always has a way out.                                                                                                                                                                                                                  |
 | `presentation`      | `'in-app' \| 'browser'` | none                | Overrides the platform rule. For tests and for diagnosing a build.                                                                                                                                                                                                                                                                                                                |
 
+## `GetPayInCheckout.saveCard(tokenizationUrl, options)`
+
+```ts
+saveCard(tokenizationUrl: string, options: OpenCheckoutOptions): Promise<CardSaveResult>
+```
+
+Opens a hosted card tokenization and resolves once the payer has finished. Pass the
+`tokenization_url` your server received from `POST /v2/integration/tokens/init`.
+
+It is a hosted run like any other — the payer enters the card on PayLink's own page, where
+one unit of currency is authorized to prove the card is live, the card is vaulted, and the
+authorization is released — so it is presented exactly as a checkout is, and everything
+`open` refuses, this refuses.
+
+It is read differently, though. A verification leaves its invoice unpaid on purpose, and
+the payment rules would call that a failure, so the result says whether the **card was
+saved** rather than whether an invoice was paid.
+
+The token is not in the result and never reaches the app: it arrives on your server with
+the `card_token.created` webhook, which is also what makes the save real.
+
+`options.expectedInvoiceId` is the verification's own invoice. Left out, it is read off the
+`tokenization_url`, which names it.
+
+```ts
+const save = await GetPayInCheckout.saveCard(tokenizationUrl, {
+  returnUrl: 'myapp://payment-return',
+});
+
+if (save.status === CardSaveStatus.Saved) {
+  // Ask your server for the card once card_token.created has arrived.
+}
+```
+
+### `CardSaveResult`
+
+| Field                | Type                                    | What it is                                                         |
+| -------------------- | --------------------------------------- | ------------------------------------------------------------------ |
+| `status`             | `'saved' \| 'not_saved' \| 'cancelled'` | How the save ended.                                                |
+| `invoiceId`          | `string?`                               | The verification invoice the run went against.                     |
+| `verificationStatus` | `string?`                               | `AUTHORIZED` while the hold stands, `VOIDED` once it is released.  |
+| `code`               | `CheckoutResultCodeName?`               | Only `unreadable_return_link`, `wrong_invoice`, `outcome_unknown`. |
+| `message`            | `string?`                               | Text for the payer.                                                |
+| `returnUrl`          | `string?`                               | The return link this was read from.                                |
+
+`isCardSaved(save)` is the same question as `save.status === CardSaveStatus.Saved`.
+
 ## `GetPayInCheckout.presentationFor(options)`
 
 ```ts
@@ -67,6 +114,7 @@ navigation. `open()` needs it to present an in-app checkout.
   linkErrorMessage={string | undefined}
   onComplete={(result: CheckoutResult) => void}
   onLoadError={(message: string, detail?: string) => void}
+  onPassedOver={() => void}
 />
 ```
 
@@ -78,6 +126,12 @@ rather than thrown, so a bad value from your server does not take the screen dow
 `onLoadError`'s first argument is for the payer, already in your app's language. The second
 is the developer-facing cause when there is one, naming the option and the value it got:
 log it, and never put it on a payment screen.
+
+`onPassedOver` fires when the page went to a return link naming another invoice, or none,
+while this checkout was bound to one — by `expectedInvoiceId`, or by the invoice its own
+`checkoutUrl` names. That link is not this checkout's answer, so the view stops it and goes
+on waiting. The real payment may still be running, so a screen of your own closed after one
+should report the payment as something nobody can confirm, never as cancelled.
 
 Do not add `injectedJavaScript`, `onMessage` or any other script to this view or to a web
 view of your own around it.
@@ -131,6 +185,7 @@ const CheckoutResultCode = {
   UnreadableReturnLink: 'unreadable_return_link',
   WrongInvoice: 'wrong_invoice',
   UnexpectedInvoiceStatus: 'unexpected_invoice_status',
+  OutcomeUnknown: 'outcome_unknown',
 } as const;
 ```
 
@@ -143,6 +198,7 @@ on, and the key to look a message of your own up by.
 | `unreadable_return_link`    | The link's own fields could not be read. Alert on it: the backend and this reader disagree about the shape. |
 | `wrong_invoice`             | The link named an invoice other than the one the checkout was opened for.                                   |
 | `unexpected_invoice_status` | The link reported `paid` with an `invoice_status` other than `PAID`.                                        |
+| `outcome_unknown`           | The payer was somewhere a payment could be completed and the answer never came back.                        |
 
 A genuine decline carries no code at all, which is how it is told apart from a link that
 could not be read. The payer may well have paid in all three cases, so none of them is a
@@ -153,7 +209,8 @@ reason to ask for payment again before the invoice has been checked on your serv
 `CheckoutOptions`, `CheckoutPresentation`, `CheckoutPresenter`, `CheckoutRequest`,
 `CheckoutResultCodeName`, `CheckoutStatusName`, `GetPayInCheckoutViewProps`,
 `GetPayInProviderProps`, `NavigationContext`, `NavigationRequest`, `PlatformName`,
-`ReturnResolution`, `NativeIntentEvent`.
+`ReturnResolution`, `NativeIntentEvent`, `CardSaveResult`, `CardSaveStatusName`,
+`IntentTargets`.
 
 ## Errors
 
@@ -173,8 +230,15 @@ and diagnostics. You do not need them for a normal integration.
 | Export                                                          | What it does                                                                                                 |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `readCheckoutResult(url)`                                       | Turns GetPayIn's return link (`success`, `invoice_id`, `invoice_status`, `message`) into a `CheckoutResult`. |
-| `resolveReturn(url, { expectedInvoiceId? })`                    | The same, bound to an invoice. Both presentations use this.                                                  |
+| `readReturnClaim(url)`                                          | What the link says, before the rule that an invoice not paid in full is not an order to fulfil.              |
+| `resolveReturn(url, { expectedInvoiceId? })`                    | The same as `readCheckoutResult`, bound to an invoice. Both presentations use this.                          |
 | `matchesReturnUrl(url, returnUrl)`                              | True when `url` is the return link, whatever its query.                                                      |
+| `readReturnInvoiceId(url)`                                      | The invoice a return link names, read even when the rest of the link cannot be.                              |
+| `returnLinkAnswers(url, expectedInvoiceId?)`                    | Whether a link can be the answer of a checkout bound to that invoice.                                        |
+| `invoiceIdInCheckoutUrl(url)`                                   | The invoice a hosted checkout or tokenization URL names.                                                     |
+| `invoiceBoundTo(expected, checkoutUrl)`                         | The invoice a checkout is bound to: the one you named, or the one its own URL names.                         |
+| `readCardSave(url, expectedInvoiceId?)`                         | Reads a tokenization run's return link as a `CardSaveResult`.                                                |
+| `cardSaveFromCheckout(checkout, expectedInvoiceId?)`            | The same, from a `CheckoutResult` the package already produced.                                              |
 | `resolvePresentation({ platform, googlePayInApp?, override? })` | The platform rule, as a pure function.                                                                       |
 | `classifyNavigation(url, context)`                              | `'return' \| 'external' \| 'load' \| 'block'` for one navigation.                                            |
 | `createNavigationHandler(options)`                              | The web view's navigation decision, for embedding the checkout yourself.                                     |

@@ -4,6 +4,37 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- `GetPayInCheckout.saveCard(tokenizationUrl, options)`, which runs a hosted card
+  tokenization and reports whether the **card was saved** rather than whether an invoice
+  was paid — a verification leaves its invoice unpaid on purpose. `CardSaveResult`,
+  `CardSaveStatus`, `isCardSaved`, `readCardSave` and `cardSaveFromCheckout` come with it.
+  The token is never in the result: it reaches your server on `card_token.created`.
+- `CheckoutResultCode.OutcomeUnknown`, for a payer who was somewhere a payment could be
+  completed and whose answer never came back. Never take payment again on it.
+- `onPassedOver` on `GetPayInCheckoutView`, which fires when the page went to a return link
+  that is not this checkout's.
+- Lower-level exports: `readReturnClaim`, `readReturnInvoiceId`, `returnLinkAnswers`,
+  `invoiceIdInCheckoutUrl` and `invoiceBoundTo`.
+
+### Changed
+
+- A checkout opened without `expectedInvoiceId` now binds to the invoice its own
+  `checkout_url` names, which `/init` always puts there. A return link naming another
+  invoice, or none, is passed over and the checkout goes on waiting for its own, where
+  before it ended the checkout with `wrong_invoice`. A browser sheet closed after passing
+  one over reports `outcome_unknown` rather than `cancelled`: on Android any link to the
+  app brings it to the front, which reads exactly like the payer closing the sheet.
+- An Android `intent:` link is read the way Chrome reads it. The app it names is handed to
+  the phone, and when no app takes it the page it named is loaded in the checkout instead
+  of the payer being told their phone was missing an app. Every target is held to the rules
+  an ordinary link is held to.
+- A return link whose field names carry a bracket or a control character is unreadable,
+  as one carrying a name that collapses onto a read field already was.
+
 ## [0.1.1] - 2026-11-18
 
 ### Fixed
