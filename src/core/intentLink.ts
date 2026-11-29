@@ -23,6 +23,15 @@ const DETAILS_MARKER = '#Intent;';
 /** Schemes a fallback may use: it is loaded in the checkout, so it has to be a web page. */
 const WEB_SCHEMES = new Set(['https', 'http']);
 
+/**
+ * Characters that have no place in a host, and that leave a link the web view cannot load.
+ *
+ * A link can pass every rule here and still be one no URL reader can make sense of — a
+ * host with a bracket in it, or a space. Loading it would put a failed page in front of
+ * the payer instead of the message that says what went wrong.
+ */
+const UNLOADABLE_HOST = /[[\]\s]/;
+
 /** The `key=value` pairs between `#Intent;` and `end`. */
 function detailsOf(details: string): Map<string, string> {
   const found = new Map<string, string>();
@@ -55,6 +64,7 @@ function loadablePage(page: string, context: NavigationContext): string | undefi
   const isWebPage =
     parsed !== undefined &&
     WEB_SCHEMES.has(parsed.scheme) &&
+    !UNLOADABLE_HOST.test(parsed.authority) &&
     classifyNavigation(page, context) === 'load';
 
   return isWebPage ? page : undefined;

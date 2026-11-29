@@ -209,8 +209,7 @@ reason to ask for payment again before the invoice has been checked on your serv
 `CheckoutOptions`, `CheckoutPresentation`, `CheckoutPresenter`, `CheckoutRequest`,
 `CheckoutResultCodeName`, `CheckoutStatusName`, `GetPayInCheckoutViewProps`,
 `GetPayInProviderProps`, `NavigationContext`, `NavigationRequest`, `PlatformName`,
-`ReturnResolution`, `NativeIntentEvent`, `CardSaveResult`, `CardSaveStatusName`,
-`IntentTargets`.
+`ReturnResolution`, `NativeIntentEvent`, `CardSaveResult`, `CardSaveStatusName`.
 
 ## Errors
 

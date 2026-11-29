@@ -203,6 +203,13 @@ export interface GetPayInCheckoutViewProps extends CheckoutOptions {
   readonly onLoadError?: (message: string, detail?: string) => void;
 
   /**
+   * Called once the checkout page has loaded, a page that failed to load included.
+   *
+   * It tells a failure that may follow a charge from one before the checkout ever loaded.
+   */
+  readonly onPageLoaded?: () => void;
+
+  /**
    * Called when the page went to a return link that names another invoice, or none.
    *
    * Only with `expectedInvoiceId` set, or when the `checkoutUrl` names its own invoice.

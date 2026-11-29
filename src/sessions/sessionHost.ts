@@ -1,6 +1,7 @@
 import { createDeferred } from '../core/deferred';
 import type { Deferred } from '../core/deferred';
 import { cancelledResult } from '../core/returnUrl';
+import { CheckoutResultCode, CheckoutStatus } from '../types';
 import type { CheckoutPresenter, CheckoutRequest, CheckoutResult } from '../types';
 
 /** The lifecycle of the one checkout a provider is showing. */
@@ -11,8 +12,29 @@ export interface CheckoutSessionHost {
   /** Settles the open checkout with `result`. */
   readonly finish: (result: CheckoutResult) => void;
 
-  /** Settles the open checkout as cancelled. */
+  /** Settles the open checkout as cancelled, or as unconfirmed once `holdUnconfirmed` ran. */
   readonly cancel: (message?: string) => void;
+
+  /**
+   * Says that from now on a close is a close nobody can confirm, never a cancel.
+   *
+   * Called when the page went to a return link that is not this checkout's. That link was
+   * passed over and the checkout is still waiting, but the real payment may be running, so
+   * a payer who gives up and closes has not cancelled anything.
+   */
+  readonly holdUnconfirmed: () => void;
+
+  /** Says the checkout page has loaded, a page that failed to load included. */
+  readonly pageLoaded: () => void;
+
+  /**
+   * Says the checkout could not be shown, which may be a failure that follows a charge.
+   *
+   * After the page had loaded it is: the page that would have reported the charge may be
+   * the one that failed, so a close from then on is one nobody can confirm. Before it
+   * loaded nothing was charged, and a close is still a cancel.
+   */
+  readonly loadFailed: () => void;
 
   /** Settles anything still open, for a provider that is going away. */
   readonly dispose: () => void;
@@ -27,6 +49,13 @@ interface ActiveSession {
 }
 
 const CLOSED_BY_PAYER = 'The payer closed the checkout.';
+
+/** What a close means once a link for another invoice has been passed over. */
+const CLOSED_UNCONFIRMED: CheckoutResult = {
+  status: CheckoutStatus.NotPaid,
+  code: CheckoutResultCode.OutcomeUnknown,
+  message: CLOSED_BY_PAYER,
+};
 const CLOSED_BY_UNMOUNT = 'The checkout closed because the provider was unmounted.';
 
 /**
@@ -39,6 +68,8 @@ export function createSessionHost(
   onChange: (request: CheckoutRequest | undefined) => void,
 ): CheckoutSessionHost {
   let active: ActiveSession | undefined;
+  let unconfirmed = false;
+  let loaded = false;
 
   const settle = (result: CheckoutResult): void => {
     const settling = active;
@@ -48,8 +79,14 @@ export function createSessionHost(
     }
 
     active = undefined;
+    unconfirmed = false;
+    loaded = false;
     settling.deferred.resolve(result);
     onChange(undefined);
+  };
+
+  const close = (message: string): void => {
+    settle(unconfirmed ? { ...CLOSED_UNCONFIRMED } : cancelledResult(message));
   };
 
   return {
@@ -57,13 +94,24 @@ export function createSessionHost(
       const session: ActiveSession = { request, deferred: createDeferred<CheckoutResult>() };
 
       active = session;
+      unconfirmed = false;
+      loaded = false;
       onChange(request);
 
       return session.deferred.promise;
     },
     finish: settle,
-    cancel: (message = CLOSED_BY_PAYER) => settle(cancelledResult(message)),
-    dispose: () => settle(cancelledResult(CLOSED_BY_UNMOUNT)),
+    cancel: (message = CLOSED_BY_PAYER) => close(message),
+    holdUnconfirmed: () => {
+      unconfirmed = active !== undefined;
+    },
+    pageLoaded: () => {
+      loaded = active !== undefined;
+    },
+    loadFailed: () => {
+      unconfirmed = unconfirmed || (loaded && active !== undefined);
+    },
+    dispose: () => close(CLOSED_BY_UNMOUNT),
     current: () => active?.request,
   };
 }

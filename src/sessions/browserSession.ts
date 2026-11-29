@@ -123,7 +123,8 @@ export async function runBrowserCheckout(request: CheckoutRequest): Promise<Chec
     const late = await withGrace(deferred.promise);
 
     return (
-      late ?? (passedOver ? CLOSED_UNCONFIRMED : cancelledResult('The payer closed the checkout.'))
+      late ??
+      (passedOver ? { ...CLOSED_UNCONFIRMED } : cancelledResult('The payer closed the checkout.'))
     );
   } finally {
     watcher?.stop();

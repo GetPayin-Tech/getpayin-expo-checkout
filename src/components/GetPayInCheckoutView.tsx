@@ -5,6 +5,7 @@ import type { WebViewNavigation } from 'react-native-webview';
 
 import { readIntentTargets } from '../core/intentLink';
 import { fallbackText } from '../core/text';
+import { linkForLog } from '../core/url';
 import type { GetPayInCheckoutViewProps } from '../types';
 import { hostAppSchemes } from '../webview/appSchemes';
 import { buildCheckoutSource } from '../webview/checkoutSource';
@@ -52,6 +53,7 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
     linkErrorMessage,
     onComplete,
     onLoadError,
+    onPageLoaded,
     onPassedOver,
   } = props;
   const [loading, setLoading] = useState(true);
@@ -75,6 +77,7 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
   const latest = useRef({
     onComplete,
     onLoadError,
+    onPageLoaded,
     onPassedOver,
     loadErrorMessage,
     linkErrorMessage,
@@ -84,11 +87,12 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
     latest.current = {
       onComplete,
       onLoadError,
+      onPageLoaded,
       onPassedOver,
       loadErrorMessage,
       linkErrorMessage,
     };
-  }, [onComplete, onLoadError, onPassedOver, loadErrorMessage, linkErrorMessage]);
+  }, [onComplete, onLoadError, onPageLoaded, onPassedOver, loadErrorMessage, linkErrorMessage]);
 
   /** One object per checkout, which is what the navigation handler is keyed to. */
   const session = useMemo<CheckoutSource>(
@@ -154,7 +158,7 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
 
         latest.current.onLoadError?.(
           fallbackText(latest.current.linkErrorMessage, LINK_FAILED),
-          `The phone could not open ${url}.`,
+          `The phone could not open a link to ${linkForLog(url)}.`,
         );
       };
 
@@ -196,10 +200,14 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
     [session, ownSchemes, handToPhone],
   );
 
-  const handleLoadEnd = useCallback(() => setLoading(false), []);
+  const handleLoadEnd = useCallback(() => {
+    setLoading(false);
+    latest.current.onPageLoaded?.();
+  }, []);
 
   const handleError = useCallback(() => {
     setLoading(false);
+    latest.current.onPageLoaded?.();
     latest.current.onLoadError?.(fallbackText(latest.current.loadErrorMessage, LOAD_FAILED));
   }, []);
 

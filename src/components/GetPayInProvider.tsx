@@ -67,6 +67,15 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
 
   const dismissAfterFailure = useCallback(() => host.cancel(loadError), [host, loadError]);
 
+  /** Shows the failure, and lets the host decide what a close means after it. */
+  const reportLoadError = useCallback(
+    (message: string) => {
+      host.loadFailed();
+      setLoadError(message);
+    },
+    [host],
+  );
+
   /*
    * A checkout that cannot load would otherwise be a blank modal, and with `headerShown`
    * off there is no way out of it on iOS, where a modal has no hardware back button. The
@@ -127,7 +136,9 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
                   ? {}
                   : { linkErrorMessage: request.options.linkErrorMessage })}
                 onComplete={host.finish}
-                onLoadError={setLoadError}
+                onLoadError={reportLoadError}
+                onPageLoaded={host.pageLoaded}
+                onPassedOver={host.holdUnconfirmed}
               />
             ) : null}
           </SafeAreaView>

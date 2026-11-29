@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CardSaveStatus } from '../src/cardSave';
 import { GetPayInCheckout } from '../src/checkout';
 import {
   GetPayInConfigError,
   GetPayInProviderMissingError,
   GetPayInSessionBusyError,
 } from '../src/errors';
-import { CardSaveStatus } from '../src/cardSave';
 import { registerPresenter, unregisterPresenter } from '../src/sessions/registry';
 import type { CheckoutPresenter } from '../src/types';
 import { CheckoutResultCode, CheckoutStatus } from '../src/types';

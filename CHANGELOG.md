@@ -15,8 +15,8 @@ All notable changes to this package are documented here. The format follows
   The token is never in the result: it reaches your server on `card_token.created`.
 - `CheckoutResultCode.OutcomeUnknown`, for a payer who was somewhere a payment could be
   completed and whose answer never came back. Never take payment again on it.
-- `onPassedOver` on `GetPayInCheckoutView`, which fires when the page went to a return link
-  that is not this checkout's.
+- `onPassedOver` and `onPageLoaded` on `GetPayInCheckoutView`, which say that the page went
+  to a return link that is not this checkout's, and that the page has loaded.
 - Lower-level exports: `readReturnClaim`, `readReturnInvoiceId`, `returnLinkAnswers`,
   `invoiceIdInCheckoutUrl` and `invoiceBoundTo`.
 
@@ -27,7 +27,10 @@ All notable changes to this package are documented here. The format follows
   invoice, or none, is passed over and the checkout goes on waiting for its own, where
   before it ended the checkout with `wrong_invoice`. A browser sheet closed after passing
   one over reports `outcome_unknown` rather than `cancelled`: on Android any link to the
-  app brings it to the front, which reads exactly like the payer closing the sheet.
+  app brings it to the front, which reads exactly like the payer closing the sheet. A
+  checkout in the app's own screen does the same, and so does one closed after the page
+  failed once it had loaded — that failure can follow a charge, and the page that would
+  have reported the charge may be the one that failed.
 - An Android `intent:` link is read the way Chrome reads it. The app it names is handed to
   the phone, and when no app takes it the page it named is loaded in the checkout instead
   of the payer being told their phone was missing an app. Every target is held to the rules

@@ -109,3 +109,17 @@ describe('readIntentTargets', () => {
     expect(targets?.app).toBe('bankapp://pay/9f2');
   });
 });
+
+describe('a page the web view could not be handed', () => {
+  /* It passes every rule and still loads nothing, so the payer would see a failed page. */
+  it('is refused as a fallback', () => {
+    const targets = readIntentTargets(
+      'intent://pay/9f2#Intent;scheme=bankapp;S.browser_fallback_url=' +
+        encodeURIComponent('https://[bad/path') +
+        ';end',
+      CONTEXT,
+    );
+
+    expect(targets?.web).toBeUndefined();
+  });
+});
