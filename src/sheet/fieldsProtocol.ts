@@ -1,7 +1,8 @@
 import { readCheckoutResult, settlePaidClaim } from '../core/returnUrl';
 import { CheckoutResultCode, CheckoutStatus } from '../types';
 import type { CheckoutResult } from '../types';
-import type { BillingWire } from './billingDetails';
+import { billingToWire } from './billingDetails';
+import type { BillingDetails } from './billingDetails';
 import { fieldsFailureFromCode } from './fieldsSession';
 import type { FieldsFailureName } from './fieldsSession';
 
@@ -180,7 +181,9 @@ function stringAt(source: Record<string, unknown>, key: string): string | undefi
 function intAt(source: Record<string, unknown>, key: string): number | undefined {
   const value = source[key];
 
-  return typeof value === 'number' && Number.isFinite(value) ? Math.trunc(value) : undefined;
+  return typeof value === 'number' && Number.isSafeInteger(Math.trunc(value))
+    ? Math.trunc(value)
+    : undefined;
 }
 
 function scalarAt(source: Record<string, unknown>, key: string): string | number | undefined {
@@ -434,20 +437,21 @@ export function destroyCommand(): string {
  *
  * It does carry the address, for the opposite reason: the billing form is drawn by the
  * sheet, the gateway's token holds no address of its own, and the page has nothing to add
- * to one. Left out for an address the charge would ignore, so the page is told the same
- * thing in both cases rather than having to decide.
+ * to one. The address is reduced to the wire form here rather than by the caller, so an
+ * address the charge would ignore — one whose name does not split in two — is left out in
+ * every case, and the page is told the same thing rather than having to decide.
  *
  * `attempt` is the code the page sends back with the answer, so the host can tell the
  * answer to this charge from a message anything else on the channel posted.
  */
 export function payCommand(
   options: {
-    readonly billing?: BillingWire;
+    readonly billing?: BillingDetails;
     readonly keepTheCard?: boolean;
     readonly attempt?: string;
   } = {},
 ): string {
-  const wire = options.billing ?? {};
+  const wire = options.billing === undefined ? {} : billingToWire(options.billing);
   const asked = {
     ...(Object.keys(wire).length === 0 ? {} : { billing: wire }),
     ...(options.keepTheCard === true ? { tokenize: true } : {}),

@@ -73,6 +73,7 @@ const EXPORTS = [
   'applyFieldsEvent',
   'SavedCard',
   'formatAmount',
+  'settlePaidClaim',
 ];
 
 const failures = [];

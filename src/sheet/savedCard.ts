@@ -39,9 +39,9 @@ const BRAND_NAMES: Record<string, CardBrandName> = {
   mada: CardBrand.Mada,
 };
 
-/** What to call `brand` in text. */
-export function cardBrandLabel(brand: CardBrandName): string {
-  return BRAND_LABELS[brand];
+/** What to call `brand` in text, with a card that names none still reading as a card. */
+export function cardBrandLabel(brand: CardBrandName | undefined): string {
+  return BRAND_LABELS[brand ?? CardBrand.Unknown] ?? BRAND_LABELS[CardBrand.Unknown];
 }
 
 /** The brand a gateway's name for it means, or `unknown`. */

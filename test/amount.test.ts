@@ -52,3 +52,12 @@ describe('formatAmount', () => {
     expect(formatAmount(100, ' egp ')).toBe('E£1.00');
   });
 });
+
+describe('an amount no button could show', () => {
+  /* The page could post one; writing it out would put `$1e+.21` in front of the payer. */
+  it('is shown as nothing owed rather than as nonsense', () => {
+    expect(formatAmount(1e21, 'USD')).toBe('$0.00');
+    expect(formatAmount(Number.POSITIVE_INFINITY, 'USD')).toBe('$0.00');
+    expect(formatAmount(Number.NaN, 'USD')).toBe('$0.00');
+  });
+});

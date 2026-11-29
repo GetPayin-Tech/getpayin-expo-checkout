@@ -70,15 +70,23 @@ export interface CardFieldsSnapshot {
   readonly consentHeight: number;
 }
 
-/** A box that has not mounted yet. */
-export const EMPTY_SNAPSHOT: CardFieldsSnapshot = {
-  ready: false,
-  authenticating: false,
-  charging: false,
-  chargeStarted: false,
-  valid: new Set<string>(),
-  consentHeight: 0,
-};
+/**
+ * A box that has not mounted yet.
+ *
+ * Built fresh each time rather than shared: `readonly` is a compile-time promise, and one
+ * box reaching into the starting state would leave every box made afterwards holding
+ * fields nobody typed into.
+ */
+export function emptySnapshot(): CardFieldsSnapshot {
+  return {
+    ready: false,
+    authenticating: false,
+    charging: false,
+    chargeStarted: false,
+    valid: new Set<string>(),
+    consentHeight: 0,
+  };
+}
 
 /** True when every field in the box holds something chargeable and the box is live. */
 export function isSnapshotComplete(snapshot: CardFieldsSnapshot): boolean {

@@ -88,7 +88,14 @@ function group(whole: string): string {
  */
 export function formatAmount(amountMinor: number, currency: string): string {
   const code = currency.trim().toUpperCase();
-  const whole = Math.trunc(amountMinor);
+  const truncated = Math.trunc(amountMinor);
+
+  /*
+   * An amount no number can hold is an amount no button can show. Writing it out would
+   * put `$1e+.21` or `$N.aN` in front of the payer, so it is shown as nothing owed and
+   * the gateway's own answer decides what is really charged.
+   */
+  const whole = Number.isSafeInteger(truncated) ? truncated : 0;
   const [value, decimals] = scaled(Math.abs(whole), decimalsFor(code));
   const sign = whole < 0 ? '-' : '';
   const digits = String(value).padStart(decimals + 1, '0');

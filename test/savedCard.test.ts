@@ -72,3 +72,9 @@ describe('walletForPlatform', () => {
     expect(walletForPlatform('ios', [])).toBeUndefined();
   });
 });
+
+describe('a card handed over with no brand', () => {
+  it('still reads as a card', () => {
+    expect(cardBrandLabel(undefined)).toBe('Card');
+  });
+});

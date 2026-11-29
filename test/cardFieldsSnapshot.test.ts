@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CONSENT_FIELD,
-  EMPTY_SNAPSHOT,
   applyFieldsEvent,
+  emptySnapshot,
   hasConsent,
   isSnapshotComplete,
   withMessage,
@@ -22,15 +22,22 @@ function filled(): CardFieldsSnapshot {
         empty: false,
         couldBeValid: true,
       }),
-    applyFieldsEvent(EMPTY_SNAPSHOT, { type: 'ready', amountMinor: 9742, currency: 'USD' }),
+    applyFieldsEvent(emptySnapshot(), { type: 'ready', amountMinor: 9742, currency: 'USD' }),
   );
 }
 
 describe('a box nothing has happened to', () => {
   it('is not live, not charging and holds nothing', () => {
-    expect(EMPTY_SNAPSHOT.ready).toBe(false);
-    expect(isSnapshotComplete(EMPTY_SNAPSHOT)).toBe(false);
-    expect(hasConsent(EMPTY_SNAPSHOT)).toBe(false);
+    expect(emptySnapshot().ready).toBe(false);
+    expect(isSnapshotComplete(emptySnapshot())).toBe(false);
+    expect(hasConsent(emptySnapshot())).toBe(false);
+  });
+
+  /* One box reaching into the starting state would leave the next one holding its fields. */
+  it('is a new box every time', () => {
+    (emptySnapshot().valid as Set<string>).add('number');
+
+    expect(emptySnapshot().valid.size).toBe(0);
   });
 });
 
@@ -41,7 +48,7 @@ describe('isSnapshotComplete', () => {
 
   /* A box that is not live has nothing to charge, however full it looks. */
   it('is false before the gateway has priced the payment', () => {
-    const typed = applyFieldsEvent(EMPTY_SNAPSHOT, {
+    const typed = applyFieldsEvent(emptySnapshot(), {
       type: 'change',
       field: 'number',
       valid: true,
@@ -95,7 +102,7 @@ describe('the name on the card', () => {
 
   /* Nothing would keep the old name, which the charge would still be billed to. */
   it('becomes empty text when the payer clears it', () => {
-    const named = applyFieldsEvent(EMPTY_SNAPSHOT, {
+    const named = applyFieldsEvent(emptySnapshot(), {
       type: 'change',
       field: 'name',
       valid: true,

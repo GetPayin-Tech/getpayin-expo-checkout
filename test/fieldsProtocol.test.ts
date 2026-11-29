@@ -170,6 +170,28 @@ describe('resultFromPayment', () => {
     });
   });
 
+  /* The link goes through the same rules the JSON does, or a link could settle anything. */
+  it('refuses a link naming an invoice other than the one opened', () => {
+    const result = resultFromPayment(
+      { ...approved, returnUrl: `${RETURN_URL}?success=1&invoice_id=4512&invoice_status=PAID` },
+      9999,
+    );
+
+    expect(result).toMatchObject({
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.WrongInvoice,
+    });
+  });
+
+  it('refuses a link whose invoice is not paid in full', () => {
+    const result = resultFromPayment({
+      ...approved,
+      returnUrl: `${RETURN_URL}?success=1&invoice_id=4512&invoice_status=AUTHORIZED`,
+    });
+
+    expect(result.code).toBe(CheckoutResultCode.UnexpectedInvoiceStatus);
+  });
+
   it('falls back to the message when the link cannot be read', () => {
     const result = resultFromPayment({ ...approved, returnUrl: `${RETURN_URL}?success=yes` });
 
@@ -282,20 +304,33 @@ describe('the commands the host sends the page', () => {
   });
 
   /* An address the charge would ignore is left out, so the page is told one thing. */
-  it('leaves out an address the gateway would drop', () => {
+  it('leaves out an address with nothing in it', () => {
     expect(payCommand({ billing: {} })).toContain('pay(null)');
   });
 
   it('carries the address, the save and the attempt code', () => {
     const command = payCommand({
-      billing: { firstName: 'Ada', lastName: 'Lovelace' },
+      billing: { name: 'Ada Lovelace', address: '1 Main St' },
       keepTheCard: true,
       attempt: 'a1',
     });
 
-    expect(command).toContain('"billing":{"firstName":"Ada","lastName":"Lovelace"}');
+    expect(command).toContain('"firstName":"Ada"');
+    expect(command).toContain('"lastName":"Lovelace"');
+    expect(command).toContain('"address":"1 Main St"');
     expect(command).toContain('"tokenize":true');
     expect(command).toContain('"attempt":"a1"');
+  });
+
+  /*
+   * The rule lives here rather than at the call site: the gateway drops a block without
+   * both names, so a half-named address would be sent and then silently ignored, and the
+   * charge billed to the company's placeholder while the sheet believed otherwise.
+   */
+  it('refuses to send an address the gateway would drop', () => {
+    expect(payCommand({ billing: { name: 'Ada', city: 'Cairo', address: '1 Main St' } })).toBe(
+      'window.__paylinkHost && window.__paylinkHost.pay(null);',
+    );
   });
 });
 
@@ -319,5 +354,16 @@ describe('a message carrying only what it must', () => {
     expect(describeFieldsEvent({ type: 'error', failure: FieldsFailure.Unknown })).toBe(
       'error unknown',
     );
+  });
+});
+
+describe('an amount the page could not mean', () => {
+  it('is read as no amount at all', () => {
+    expect(parseFieldsEvent('{"type":"ready","amountMinor":1e21,"currency":"USD"}')).toMatchObject({
+      amountMinor: 0,
+    });
+    expect(parseFieldsEvent('{"type":"ready","amountMinor":"9742"}')).toMatchObject({
+      amountMinor: 0,
+    });
   });
 });

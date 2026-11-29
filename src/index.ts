@@ -24,7 +24,6 @@ export type { FieldsFailureName, PayLinkFieldsSession } from './sheet/fieldsSess
 export {
   describeFieldsEvent,
   destroyCommand,
-  fieldsPageKeyOf,
   parseFieldsEvent,
   payCommand,
   resultFromPayment,
@@ -44,9 +43,8 @@ export type {
   StartFieldsOptions,
 } from './sheet/fieldsProtocol';
 export {
-  CONSENT_FIELD,
-  EMPTY_SNAPSHOT,
   applyFieldsEvent,
+  emptySnapshot,
   hasConsent,
   isSnapshotComplete,
   withMessage,
@@ -63,7 +61,7 @@ export {
   walletForPlatform,
 } from './sheet/savedCard';
 export type { CardBrandName, PaymentWalletName, SavedCard } from './sheet/savedCard';
-export { decimalsFor, formatAmount } from './sheet/amount';
+export { formatAmount } from './sheet/amount';
 
 export type {
   CheckoutOptions,
