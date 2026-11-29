@@ -8,6 +8,16 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
+- The payment sheet's core, with no component behind any of it: `fieldsSessionFromInit`
+  and `PayLinkFieldsSession` for the `mode: "fields"` block `/init` answers with,
+  `FieldsFailure` for every code PayLink's fields report, `parseFieldsEvent` and the
+  commands that drive the card page, `applyFieldsEvent` for what each of those messages
+  means to the box, `resultFromPayment` for turning a charge into a result by the rules
+  every paid claim goes through, `SavedCard`, `PaymentWallet`, `BillingDetails` and
+  `formatAmount`. The sheet itself follows; these are what decide what it shows and what
+  it reports, and they are useful on their own to an integrator drawing their own.
+- `settlePaidClaim`, the rule both a return link and a card charge are settled by.
+
 - `GetPayInCheckout.saveCard(tokenizationUrl, options)`, which runs a hosted card
   tokenization and reports whether the **card was saved** rather than whether an invoice
   was paid — a verification leaves its invoice unpaid on purpose. `CardSaveResult`,
