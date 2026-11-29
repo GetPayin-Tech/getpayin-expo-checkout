@@ -1,5 +1,5 @@
 import { classifyNavigation } from '../core/navigation';
-import { resolveReturn } from '../core/returnUrl';
+import { resolveReturn, returnLinkAnswers } from '../core/returnUrl';
 import type { CheckoutResult } from '../types';
 
 /**
@@ -28,6 +28,15 @@ export interface NavigationHandlerOptions {
 
   readonly onComplete: (result: CheckoutResult) => void;
   readonly onExternal: (url: string) => void;
+
+  /**
+   * Called when a return link named another invoice, or none, and was passed over.
+   *
+   * The checkout is still open and still waiting for its own link. Nothing has to be done
+   * about it; it is here so a screen can report a close it cannot confirm, rather than a
+   * cancel, if the payer leaves after one.
+   */
+  readonly onPassedOver?: () => void;
 }
 
 /**
@@ -55,7 +64,9 @@ export function createNavigationHandler(
     });
 
     if (decision === 'return') {
-      if (!completed) {
+      if (!completed && !returnLinkAnswers(request.url, options.expectedInvoiceId)) {
+        options.onPassedOver?.();
+      } else if (!completed) {
         completed = true;
         options.onComplete(
           resolveReturn(request.url, {

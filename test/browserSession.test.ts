@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { runBrowserCheckout } from '../src/sessions/browserSession';
 import type { CheckoutRequest } from '../src/types';
-import { CheckoutStatus } from '../src/types';
+import { CheckoutResultCode, CheckoutStatus } from '../src/types';
 
 const browser = vi.hoisted(() => ({
   openAuthSessionAsync: vi.fn(),
@@ -194,6 +194,78 @@ describe('runBrowserCheckout', () => {
 
     await expect(runBrowserCheckout(REQUEST)).resolves.toMatchObject({
       status: CheckoutStatus.Cancelled,
+    });
+  });
+});
+
+describe('a checkout bound to its own invoice', () => {
+  const BOUND: CheckoutRequest = {
+    checkoutUrl: 'https://pay.getpayin.com/checkout/abc?invoice_id=4512',
+    options: { returnUrl: RETURN_URL },
+  };
+
+  /*
+   * The checkout link names the invoice it was raised for, so a checkout opened without
+   * `expectedInvoiceId` still knows which invoice is its own.
+   */
+  it('takes a deep link naming the invoice the checkout URL named', async () => {
+    browser.openAuthSessionAsync.mockImplementation(async () => {
+      emit(`${RETURN_URL}?success=1&invoice_id=4512`);
+      await wait(10);
+
+      return { type: 'dismiss' };
+    });
+
+    await expect(runBrowserCheckout(BOUND)).resolves.toMatchObject({
+      status: CheckoutStatus.Paid,
+    });
+  });
+
+  /*
+   * A link for another invoice is not this checkout answering. Ending on it would settle a
+   * payer who is still paying, so it is passed over and the next link is still read.
+   */
+  it('passes a link for another invoice over and still answers its own', async () => {
+    browser.openAuthSessionAsync.mockImplementation(async () => {
+      emit(`${RETURN_URL}?success=1&invoice_id=9999`);
+      emit(`${RETURN_URL}?success=1&invoice_id=4512`);
+      await wait(10);
+
+      return { type: 'dismiss' };
+    });
+
+    await expect(runBrowserCheckout(BOUND)).resolves.toMatchObject({
+      status: CheckoutStatus.Paid,
+      invoiceId: '4512',
+    });
+  });
+
+  /*
+   * On Android any link to the app brings it to the front, which reads exactly like the
+   * payer closing the sheet — and the payer may still be paying behind it.
+   */
+  it('reports a close after a passed-over link as one nobody can confirm', async () => {
+    browser.openAuthSessionAsync.mockImplementation(async () => {
+      emit(`${RETURN_URL}?success=1&invoice_id=9999`);
+      await wait(10);
+
+      return { type: 'dismiss' };
+    });
+
+    await expect(runBrowserCheckout(BOUND)).resolves.toMatchObject({
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.OutcomeUnknown,
+    });
+  });
+
+  it('passes over a sheet URL naming another invoice', async () => {
+    browser.openAuthSessionAsync.mockResolvedValue({
+      type: 'success',
+      url: `${RETURN_URL}?success=1&invoice_id=9999`,
+    });
+
+    await expect(runBrowserCheckout(BOUND)).resolves.toMatchObject({
+      code: CheckoutResultCode.OutcomeUnknown,
     });
   });
 });

@@ -92,20 +92,32 @@ function repeatsAField(params: ReadonlyMap<string, readonly string[]>): boolean 
   return [...params.values()].some((values) => values.length > 1);
 }
 
+/** A bracket or a control character in a field name. */
+// eslint-disable-next-line no-control-regex
+const UNSAFE_CHARACTER = /[[\]\x00-\x1F\x7F]/;
+
+/** True when `name` holds a bracket or a control character, as written or once decoded. */
+function hasUnsafeCharacter(name: string): boolean {
+  return UNSAFE_CHARACTER.test(name) || UNSAFE_CHARACTER.test(decodeQueryComponent(name));
+}
+
 /**
  * True when a field name is not one of the four read, yet collapses onto one of them.
  *
  * `Success`, `INVOICE_ID`, `invoiceId` and `%73uccess` all reach a reader that folds case,
  * ignores separators or decodes names before matching. A server verifying the signature
  * over the raw query string would not see them as those fields, so the link is refused
- * rather than read one way here and another way there.
+ * rather than read one way here and another way there. A name with a bracket or a control
+ * character in it, written or encoded, is refused too, because a server may read it as one
+ * of the four.
  */
 function hasAmbiguousName(names: readonly string[]): boolean {
   return names.some(
     (name) =>
-      !READ_KEYS.has(name) &&
-      (READ_TOKENS.has(normalizeToken(name)) ||
-        READ_TOKENS.has(normalizeToken(decodeQueryComponent(name)))),
+      hasUnsafeCharacter(name) ||
+      (!READ_KEYS.has(name) &&
+        (READ_TOKENS.has(normalizeToken(name)) ||
+          READ_TOKENS.has(normalizeToken(decodeQueryComponent(name))))),
   );
 }
 
@@ -164,13 +176,14 @@ function bindToInvoiceStatus(result: CheckoutResult): CheckoutResult {
 }
 
 /**
- * Turns a return link into a result.
+ * What the link says, before any rule about what it is allowed to mean.
  *
- * A link whose status cannot be read becomes `not_paid` with an explanatory message and
- * `unreadable_return_link`, never `paid`: the app is not allowed to decide that a payment
- * succeeded, and the `invoice.paid` webhook on your server is what settles it either way.
+ * A link whose fields cannot be read becomes `not_paid` with `unreadable_return_link`,
+ * never `paid`: the app is not allowed to decide that something succeeded. Everything else
+ * is reported as sent, so a reader that is not settling a payment — a card save, where the
+ * invoice is meant to stay unpaid — can decide for itself what the claim is worth.
  */
-export function readCheckoutResult(url: string): CheckoutResult {
+export function readReturnClaim(url: string): CheckoutResult {
   const query = parseUrl(url)?.query ?? '';
   const params = readQuery(query);
 
@@ -188,13 +201,104 @@ export function readCheckoutResult(url: string): CheckoutResult {
   const invoiceStatus = readField(params, INVOICE_STATUS_KEY);
   const message = readMessage(params);
 
-  return bindToInvoiceStatus({
+  return {
     status,
     ...(invoiceId === undefined ? {} : { invoiceId }),
     ...(invoiceStatus === undefined ? {} : { invoiceStatus }),
     ...(message === undefined ? {} : { message }),
     returnUrl: url,
-  });
+  };
+}
+
+/**
+ * Turns a return link into a payment result.
+ *
+ * The claim the link makes, with the one rule every payment claim goes through: an invoice
+ * that is not paid in full is not an order to fulfil. The `invoice.paid` webhook on your
+ * server is what settles it either way.
+ */
+export function readCheckoutResult(url: string): CheckoutResult {
+  return bindToInvoiceStatus(readReturnClaim(url));
+}
+
+/**
+ * The invoice a return link names, read even when the rest of the link cannot be.
+ *
+ * `undefined` when the link names none, or names one more than once. It says only which
+ * checkout the link is for, never how that checkout ended: {@link readReturnClaim} decides
+ * that.
+ */
+export function readReturnInvoiceId(url: string): string | undefined {
+  const values = readQuery(parseUrl(url)?.query ?? '').get(INVOICE_KEY);
+
+  return values === undefined || values.length !== 1 || values[0] === '' ? undefined : values[0];
+}
+
+/**
+ * Whether a return link can be the answer of a checkout bound to `expectedInvoiceId`.
+ *
+ * A link reaches a checkout whether it is that checkout's or not: a late one from an
+ * earlier checkout, or a made-up one. Bound to an invoice, a link naming another invoice,
+ * or none, is not this checkout answering, paid or not. Taken, it would end the checkout
+ * the payer is still in with a decline or `wrong_invoice` while the real payment may yet
+ * finish, so every checkout passes over it and goes on waiting for its own. Unbound, every
+ * link answers.
+ *
+ * The invoice is read even from a link whose result cannot be: a server that cannot say
+ * how the charge ended still names the invoice, and that link is this checkout's answer.
+ */
+export function returnLinkAnswers(url: string, expectedInvoiceId?: string | number): boolean {
+  if (expectedInvoiceId === undefined) {
+    return true;
+  }
+
+  const expected = invoiceIdFrom(expectedInvoiceId);
+  const reported = readReturnInvoiceId(url);
+
+  return (
+    expected !== undefined && reported !== undefined && normalizeInvoiceId(reported) === expected
+  );
+}
+
+/**
+ * The invoice id a hosted URL names, so a run can be bound to the one it opened.
+ *
+ * `POST /v2/integration/tokens/init` hands back a `tokenization_url` rather than an invoice
+ * id, and `/init` hands back both. Reading it off the URL is what lets a card save pass
+ * `expectedInvoiceId` and so refuse a return link that names another run.
+ */
+export function invoiceIdInCheckoutUrl(url: string): string | undefined {
+  const value = readQuery(parseUrl(url)?.query ?? '').get(INVOICE_KEY)?.[0];
+
+  return value === undefined || value.trim() === '' ? undefined : value.trim();
+}
+
+/**
+ * The invoice a checkout is bound to: the one the app named, or the one the link names.
+ *
+ * A checkout link carries the invoice it was raised for — `/init` always puts it there —
+ * so a checkout opened without `expected` still knows which invoice it is for. Bound, it
+ * passes over a return link that names another invoice and goes on waiting for its own.
+ *
+ * `expected` wins when it is given: it comes from the server that raised the invoice, and
+ * an integrator who passes one has said which invoice this checkout is for.
+ *
+ * `undefined` when neither names an invoice anything can read, which is the one case with
+ * nothing to check a link against. An unreadable id binds nothing rather than refusing
+ * every link: a checkout that can never be answered is worse than one that cannot tell two
+ * apart.
+ */
+export function invoiceBoundTo<T extends string | number>(
+  expected: T | undefined,
+  checkoutUrl: string,
+): T | string | undefined {
+  if (expected !== undefined) {
+    return expected;
+  }
+
+  const named = invoiceIdInCheckoutUrl(checkoutUrl);
+
+  return named !== undefined && invoiceIdFrom(named) !== undefined ? named : undefined;
 }
 
 /** What {@link resolveReturn} needs in order to turn a link into a result. */

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { CheckoutResultCode, CheckoutStatus } from '../src/types';
+import { CheckoutStatus } from '../src/types';
 import { createNavigationHandler } from '../src/webview/navigationHandler';
 import type { NavigationHandlerOptions } from '../src/webview/navigationHandler';
 
@@ -9,11 +9,13 @@ const RETURN_URL = 'myapp://payment-return';
 function buildHandler(overrides: Partial<NavigationHandlerOptions> = {}) {
   const onComplete = vi.fn();
   const onExternal = vi.fn();
+  const onPassedOver = vi.fn();
   const handler = createNavigationHandler({
     returnUrl: RETURN_URL,
     ownSchemes: [],
     onComplete,
     onExternal,
+    onPassedOver,
     ...overrides,
   });
 
@@ -24,6 +26,7 @@ function buildHandler(overrides: Partial<NavigationHandlerOptions> = {}) {
     navigateInFrame: (url: string) => handler({ url, isTopFrame: false }),
     onComplete,
     onExternal,
+    onPassedOver,
   };
 }
 
@@ -90,15 +93,40 @@ describe('createNavigationHandler', () => {
     expect(onComplete).not.toHaveBeenCalled();
   });
 
-  it('refuses a return link naming an invoice other than the one opened', () => {
+  /*
+   * The link is not this checkout's answer, so it is passed over rather than taken: ending
+   * on it would settle a payer who is still paying, and the real link may yet arrive.
+   */
+  it('passes over a return link naming an invoice other than the one opened', () => {
+    const { navigate, onComplete, onPassedOver } = buildHandler({
+      expectedInvoiceId: 'INV-REAL',
+    });
+
+    expect(navigate('myapp://payment-return?success=1&invoice_id=INV-ATTACKER')).toBe(false);
+
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(onPassedOver).toHaveBeenCalledTimes(1);
+  });
+
+  it('still answers the link it was waiting for after passing one over', () => {
     const { navigate, onComplete } = buildHandler({ expectedInvoiceId: 'INV-REAL' });
 
     navigate('myapp://payment-return?success=1&invoice_id=INV-ATTACKER');
+    navigate('myapp://payment-return?success=1&invoice_id=INV-REAL');
 
-    expect(onComplete.mock.calls[0]?.[0]).toMatchObject({
-      status: CheckoutStatus.NotPaid,
-      code: CheckoutResultCode.WrongInvoice,
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete.mock.calls[0]?.[0]).toMatchObject({ status: CheckoutStatus.Paid });
+  });
+
+  it('passes over a return link naming no invoice when one was opened for', () => {
+    const { navigate, onComplete, onPassedOver } = buildHandler({
+      expectedInvoiceId: 'INV-REAL',
     });
+
+    navigate('myapp://payment-return?success=1');
+
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(onPassedOver).toHaveBeenCalledTimes(1);
   });
 
   it('accepts a return link for the invoice it was opened for', () => {
