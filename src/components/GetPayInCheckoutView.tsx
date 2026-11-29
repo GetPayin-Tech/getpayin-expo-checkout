@@ -3,6 +3,7 @@ import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { WebViewNavigation } from 'react-native-webview';
 
+import { readIntentTargets } from '../core/intentLink';
 import { fallbackText } from '../core/text';
 import type { GetPayInCheckoutViewProps } from '../types';
 import { hostAppSchemes } from '../webview/appSchemes';
@@ -51,18 +52,43 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
     linkErrorMessage,
     onComplete,
     onLoadError,
+    onPassedOver,
   } = props;
   const [loading, setLoading] = useState(true);
+
+  /**
+   * The page an `intent:` link named for when no app took it, once nothing has.
+   *
+   * The web view navigates by its source, so a fallback is loaded by holding it here
+   * rather than by calling the view. It is kept with the checkout it was named in, and a
+   * new checkout starts on its own page: a bank's fallback belongs to the payment it came
+   * from, not to the next one.
+   */
+  const [fallback, setFallback] = useState<
+    { readonly session: CheckoutSource; readonly page: string } | undefined
+  >(undefined);
 
   /*
    * Everything the navigation handler reads when a navigation happens rather than while
    * rendering, so a fresh inline callback or a changed message does not rebuild it.
    */
-  const latest = useRef({ onComplete, onLoadError, loadErrorMessage, linkErrorMessage });
+  const latest = useRef({
+    onComplete,
+    onLoadError,
+    onPassedOver,
+    loadErrorMessage,
+    linkErrorMessage,
+  });
 
   useEffect(() => {
-    latest.current = { onComplete, onLoadError, loadErrorMessage, linkErrorMessage };
-  }, [onComplete, onLoadError, loadErrorMessage, linkErrorMessage]);
+    latest.current = {
+      onComplete,
+      onLoadError,
+      onPassedOver,
+      loadErrorMessage,
+      linkErrorMessage,
+    };
+  }, [onComplete, onLoadError, onPassedOver, loadErrorMessage, linkErrorMessage]);
 
   /** One object per checkout, which is what the navigation handler is keyed to. */
   const session = useMemo<CheckoutSource>(
@@ -95,6 +121,54 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
     { session: CheckoutSource; handler: (request: NavigationRequest) => boolean } | undefined
   >(undefined);
 
+  /**
+   * Hands `url` to the phone, or for an `intent:` link, the app it names, then its page.
+   *
+   * No app answers to `intent:` as written, so it is read the way Chrome reads it, under
+   * the same rules as every other link. What the phone cannot open is shown to the payer.
+   *
+   * The phone answers later. By then the app may have swapped in another checkout, or
+   * taken this one away, and this bank's page belongs to neither: it is loaded only into
+   * the checkout it came from, while that one is still on screen.
+   */
+  const handToPhone = useCallback(
+    (url: string, forSession: CheckoutSource): void => {
+      const intent = readIntentTargets(url, {
+        returnUrl: forSession.returnUrl,
+        ownSchemes,
+        isTopFrame: true,
+      });
+      const target = intent === undefined ? url : intent.app;
+      const page = intent?.web;
+
+      const unopened = (): void => {
+        if (active.current?.session !== forSession) {
+          return;
+        }
+
+        if (page !== undefined) {
+          setFallback({ session: forSession, page });
+
+          return;
+        }
+
+        latest.current.onLoadError?.(
+          fallbackText(latest.current.linkErrorMessage, LINK_FAILED),
+          `The phone could not open ${url}.`,
+        );
+      };
+
+      if (target === undefined) {
+        unopened();
+
+        return;
+      }
+
+      openExternalLink(target, unopened);
+    },
+    [ownSchemes],
+  );
+
   const handleNavigation = useCallback(
     (request: ShouldStartLoadRequest) => {
       const navigation = toNavigationRequest(request, Platform.OS);
@@ -108,13 +182,8 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
             : { expectedInvoiceId: session.expectedInvoiceId }),
           ownSchemes,
           onComplete: (result) => latest.current.onComplete(result),
-          onExternal: (url) =>
-            openExternalLink(url, () =>
-              latest.current.onLoadError?.(
-                fallbackText(latest.current.linkErrorMessage, LINK_FAILED),
-                `The phone could not open ${url}.`,
-              ),
-            ),
+          onPassedOver: () => latest.current.onPassedOver?.(),
+          onExternal: (url) => handToPhone(url, session),
         });
 
         active.current = { session, handler };
@@ -124,7 +193,7 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
 
       return current.handler(navigation);
     },
-    [session, ownSchemes],
+    [session, ownSchemes, handToPhone],
   );
 
   const handleLoadEnd = useCallback(() => setLoading(false), []);
@@ -138,7 +207,7 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
     <View style={styles.container}>
       <WebView
         {...platformProps}
-        source={{ uri: session.uri }}
+        source={{ uri: fallback?.session === session ? fallback.page : session.uri }}
         onShouldStartLoadWithRequest={handleNavigation}
         onLoadEnd={handleLoadEnd}
         onError={handleError}
