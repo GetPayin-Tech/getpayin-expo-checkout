@@ -1,0 +1,291 @@
+import { matchesReturnUrl } from '../core/returnUrl';
+import { linkForLog, parseUrl } from '../core/url';
+import type { CheckoutResult } from '../types';
+import { createNavigationHandler } from '../webview/navigationHandler';
+import {
+  WALLET_CHALLENGE_ENDED_FRAGMENT,
+  WALLET_CHALLENGE_FRAGMENT,
+  WALLET_CHARGING_FRAGMENT,
+  WALLET_UNAVAILABLE_FRAGMENT,
+} from './fieldsPage';
+import { sessionServesFrom } from './fieldsSession';
+import type { PayLinkFieldsSession } from './fieldsSession';
+
+/** Schemes a web view loads as a page that has no web address of its own. */
+const PAGES_WITH_NO_ADDRESS = new Set(['about', 'data', 'blob', 'file']);
+
+/** What one wallet surface needs to know, and who it answers to. */
+export interface WalletSurfaceOptions {
+  /** The payment, as `/init` described it. */
+  readonly session: PayLinkFieldsSession;
+
+  /** The link the charge comes back to, which is what ends it. */
+  readonly returnUrl: string;
+
+  /** The invoice this payment is for, so a link naming another one is refused. */
+  readonly expectedInvoiceId?: string | number;
+
+  /** Other schemes this app answers to, refused like the return link's own. */
+  readonly ownSchemes?: readonly string[];
+
+  /** Called once, with the outcome, when the wallet charge comes back. */
+  readonly onComplete: (result: CheckoutResult) => void;
+
+  /**
+   * Called once, when the page says the wallet's charge is out and its answer is due.
+   *
+   * The charge runs for a few seconds after the wallet's own sheet has closed, and a host
+   * that closes in that window reports a payment that may well go through as one that did
+   * not. Hold the surface still until `onComplete`.
+   */
+  readonly onCharging?: () => void;
+
+  /**
+   * Called once, when the page marked its charge just before the surface left the screen.
+   *
+   * That charge is out, and `onComplete` will not follow: its answer arrives on a page
+   * that is gone. Report the payment as unconfirmed rather than trust any other answer,
+   * including one from a new surface in this one's place.
+   */
+  readonly onChargingAfterLeaving?: () => void;
+
+  /**
+   * Called once, when the page says it cannot show the wallet.
+   *
+   * The page did not load or has gone, was sent to another website before it loaded,
+   * refused the SDK address it was sent, could not start, or the wallet is not available
+   * on this phone. Never called after the page marked its charge, so nothing was charged
+   * through it. Take the surface away: left in place, it is an empty row where a wallet
+   * should be.
+   */
+  readonly onUnavailable?: () => void;
+
+  /**
+   * Called with true when the page shows the issuer's 3-D Secure check, and with false
+   * when the check has gone with no charge.
+   *
+   * PayLink's SDK draws the check over the whole page, so give the surface the room the
+   * card's check gets until this says false or `onCharging` is called: a check that is
+   * passed is followed by the charge. Keep the same surface on screen meanwhile, because a
+   * new one loads a new page and the check is lost.
+   */
+  readonly onChallenge?: (showing: boolean) => void;
+
+  /** Says a cause worth a developer's log, in a debug build only. */
+  readonly log?: (note: string) => void;
+}
+
+/**
+ * The wallet button's rules, with no web view behind them.
+ *
+ * The button is rendered by PayLink inside a web view that is **never scripted**: a wallet
+ * sheet opens only from a real tap on the wallet's own button, and WebKit turns Apple Pay
+ * off on any page the host app has added scripts to. So the page is told what to do
+ * through the fragment of the URL it loads, and it answers the only way an unscripted page
+ * can — by navigating. Every one of those navigations is judged here.
+ */
+export class WalletSurfaceController {
+  constructor(options: WalletSurfaceOptions) {
+    this.options = options;
+    this.handler = createNavigationHandler({
+      returnUrl: options.returnUrl,
+      ...(options.expectedInvoiceId === undefined
+        ? {}
+        : { expectedInvoiceId: options.expectedInvoiceId }),
+      ownSchemes: options.ownSchemes ?? [],
+      onComplete: (result) => options.onComplete(result),
+      onExternal: (url) => {
+        options.log?.(`GetPayIn wallet: refused a link to ${linkForLog(url)}`);
+      },
+    });
+  }
+
+  private readonly options: WalletSurfaceOptions;
+
+  private readonly handler: (request: { url: string; isTopFrame: boolean }) => boolean;
+
+  /** True once the host has been told the wallet's charge is out. */
+  private chargingNoticed = false;
+
+  /** True once the host has been told the page cannot show the wallet. */
+  private unavailableNoticed = false;
+
+  /** True while the host has been told the issuer's check is up. */
+  private challengeNoticed = false;
+
+  /** True once the wallet's page has finished loading for the first time. */
+  private pageUp = false;
+
+  /** True once the surface has left the screen. */
+  private stopped = false;
+
+  /** Says the page finished loading, after which a failure is the page's own. */
+  pageFinished(): void {
+    this.pageUp = true;
+  }
+
+  /**
+   * Says the page could not be loaded at all.
+   *
+   * A page that never loaded cannot say anything, so a load that fails says it for the
+   * page.
+   */
+  loadFailed(): void {
+    this.unavailable();
+  }
+
+  /**
+   * Ends the surface, and says what a charge marked after that means.
+   *
+   * The web view outlives the view, and the page in it goes on with whatever it was doing:
+   * a wallet charge it was still preparing goes out seconds later. A host that takes the
+   * surface away has stopped waiting on it, so a charge from it then is one nobody is
+   * holding still for. Only the page's mark that its charge is out is passed on after
+   * this, and to the other callback.
+   */
+  stop(): void {
+    this.stopped = true;
+  }
+
+  /**
+   * Reads a mark the page set on its own address, and passes it on once.
+   *
+   * Read off every navigation and every address change, because the platforms report a
+   * fragment a page sets on itself differently: iOS asks the navigation delegate, Android
+   * only reports the new address.
+   *
+   * A charge's mark is passed on after the surface has left too, to the host's other
+   * callback: the page may have marked its charge just before it was emptied, and that
+   * charge is out. The other marks are passed on only while the surface is on screen and
+   * no charge has been marked.
+   */
+  noticeUrl(url: string | undefined): void {
+    const fragment = url === undefined ? undefined : (url.split('#')[1] ?? '');
+
+    if (fragment === WALLET_UNAVAILABLE_FRAGMENT) {
+      this.unavailable();
+
+      return;
+    }
+
+    if (fragment === WALLET_CHALLENGE_FRAGMENT || fragment === WALLET_CHALLENGE_ENDED_FRAGMENT) {
+      this.challenge(fragment === WALLET_CHALLENGE_FRAGMENT);
+
+      return;
+    }
+
+    if (this.chargingNoticed || fragment !== WALLET_CHARGING_FRAGMENT) {
+      return;
+    }
+
+    this.chargingNoticed = true;
+    this.challengeNoticed = false;
+
+    if (this.stopped) {
+      this.options.onChargingAfterLeaving?.();
+    } else {
+      this.options.onCharging?.();
+    }
+  }
+
+  /**
+   * Whether the surface may follow one navigation, reading any mark it carries first.
+   *
+   * A surface that has left follows nothing but the blank page that empties it, so a page
+   * loading behind a sheet that closed cannot hold the payment's token.
+   */
+  mayNavigateTo(url: string, isTopFrame: boolean): boolean {
+    if (this.stopped) {
+      if (isTopFrame) {
+        this.noticeUrl(url);
+      }
+
+      return url === 'about:blank';
+    }
+
+    if (isTopFrame) {
+      this.noticeUrl(url);
+
+      if (!this.mayHoldTopFrame(url)) {
+        this.options.log?.(`GetPayIn wallet: refused to let its page go to ${linkForLog(url)}`);
+
+        if (!this.pageUp) {
+          this.unavailable();
+        }
+
+        return false;
+      }
+    }
+
+    return this.handler({ url, isTopFrame });
+  }
+
+  /**
+   * Whether `url` may hold the top of the wallet's page: a web page only if it is the
+   * shop's own or PayLink's.
+   *
+   * This page is the one the sheet takes the wallet's return link from, so a page it is
+   * sent to could hand back a "paid" for this invoice. The shop's page is the wallet's
+   * own, on the origin the integration registered. PayLink's is where a "Mobile App"
+   * integration's return link goes first, a page that forwards the payer to the app's
+   * link; any other integration's return link is the shop's own address. Anything that is
+   * not a web page — the return link, a bank's app — is the navigation handler's to judge,
+   * and so is a web return link. A page with no address of its own is none of the three,
+   * so it is refused, as the card box refuses it. Frames are never judged here: the wallet
+   * and the bank draw their own steps in them.
+   */
+  private mayHoldTopFrame(url: string): boolean {
+    const scheme = parseUrl(url)?.scheme;
+
+    if (scheme !== undefined && PAGES_WITH_NO_ADDRESS.has(scheme)) {
+      return false;
+    }
+
+    if (
+      (scheme !== 'http' && scheme !== 'https') ||
+      matchesReturnUrl(url, this.options.returnUrl)
+    ) {
+      return true;
+    }
+
+    return sessionServesFrom(this.options.session, url) || this.isPayLinks(url);
+  }
+
+  /** Whether `url` is served from the PayLink the payment's checkout is on. */
+  private isPayLinks(url: string): boolean {
+    const page = parseUrl(url);
+    const payLink = parseUrl(this.options.session.checkoutUrl);
+
+    return (
+      page !== undefined &&
+      payLink !== undefined &&
+      page.scheme === payLink.scheme &&
+      page.authority === payLink.authority
+    );
+  }
+
+  /** Tells the host the wallet cannot be shown, once, while nothing has been charged. */
+  private unavailable(): void {
+    if (this.stopped || this.chargingNoticed || this.unavailableNoticed) {
+      return;
+    }
+
+    this.unavailableNoticed = true;
+    this.options.onUnavailable?.();
+  }
+
+  /**
+   * Tells the host the issuer's check is up, or has gone with no charge, once per change.
+   *
+   * Both platforms can report the same mark twice: iOS as a navigation, Android as a new
+   * address.
+   */
+  private challenge(showing: boolean): void {
+    if (this.stopped || this.chargingNoticed || this.challengeNoticed === showing) {
+      return;
+    }
+
+    this.challengeNoticed = showing;
+    this.options.onChallenge?.(showing);
+  }
+}

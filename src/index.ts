@@ -91,6 +91,8 @@ export { defaultSheetStyle, sheetStyle, styleCssVariables } from './sheet/sheetS
 export type { PaymentSheetStyle } from './sheet/sheetStyle';
 export { CardFieldsController } from './sheet/cardFieldsController';
 export type { CardFieldsOptions, CardPagePort } from './sheet/cardFieldsController';
+export { WalletSurfaceController } from './sheet/walletSurfaceController';
+export type { WalletSurfaceOptions } from './sheet/walletSurfaceController';
 
 export type {
   CheckoutOptions,
