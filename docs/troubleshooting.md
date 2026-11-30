@@ -62,6 +62,37 @@ out.
 Check that the `checkoutUrl` your server returned is reachable from the device, and that
 the link has not expired.
 
+## The payment sheet sends every payer to the hosted checkout
+
+The fields could not take the payment, so the sheet handed the payer over rather than
+leaving them stuck. That is `fallBackToHostedCheckout`, and it is on by default. The usual
+causes, in the order worth checking:
+
+1. **The fields page is not on the registered origin.** The gateway refuses to render into
+   an origin it does not know. `session.origin` is the one it expects; your
+   `fieldsPageUrl` must be on it, over HTTPS.
+2. **The client token has expired.** It is minted per payment and short-lived. Create the
+   payment and show the sheet in the same run; do not cache it.
+3. **Hosted fields are not enabled on the company.** Then `/init` carries no `fields` block
+   at all and `fieldsSessionFromInit` returns `undefined` — see
+   [the payment sheet](payment-sheet.md#if-hosted-fields-are-not-available).
+
+To see which, turn the fallback off and read the failure instead of being handed over:
+
+```ts
+fallBackToHostedCheckout: false,
+onHandover: (error) => console.log(error),
+```
+
+Turn it back on before you ship. The fallback is what keeps a payer paying.
+
+## The payment sheet shows no saved cards
+
+The sheet does not fetch them. It shows what you pass in `savedCards`, and charges one
+through the `chargeSavedCard` you pass with it — both come from your own server, because
+the token that names a saved card never reaches a device. With neither, the sheet shows a
+card form and a wallet, which is the correct behaviour for a payer who has saved nothing.
+
 ## `GetPayInProviderMissingError`
 
 An in-app checkout was opened with no `<GetPayInProvider>` mounted above it. Mount it at
