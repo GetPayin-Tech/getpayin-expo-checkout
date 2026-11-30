@@ -23,20 +23,35 @@ const FORBIDDEN = [
     why: 'React Native has no node:crypto, and needing it would mean signing moved into the app',
   },
   {
-    pattern: /injectedJavaScript/,
-    why: 'WebKit turns Apple Pay off on any page the host app has added scripts to',
-  },
-  {
-    pattern: /onMessage\s*[:=]/,
-    why: 'a page-to-app bridge counts as an injected script on iOS and disables Apple Pay',
-  },
-  {
     pattern: /userAgent\s*[:=]|applicationNameForUserAgent/,
     why: 'Google checks the user agent and requires it to end with GOOGLE_PAY_SUPPORTED',
   },
   {
     pattern: /iframe\s*:\s*(true|1)/,
     why: "the checkout's iframe mode needs a registered website, which an app screen has none of",
+  },
+];
+
+/**
+ * Surfaces that must never be scripted, and what must never appear in them.
+ *
+ * WebKit turns Apple Pay off on any page the host app has added scripts to, so the two
+ * surfaces a wallet can appear on carry no script of any kind: not the hosted checkout's
+ * screen, and not the wallet button's own page. Checked in the source rather than the
+ * bundle, because the card box — which shows no wallet and must be scripted, since the
+ * gateway renders its fields and the host drives them — is bundled alongside them.
+ */
+const UNSCRIPTED = ['src/components/GetPayInCheckoutView.tsx', 'src/components/WalletButton.tsx'];
+
+/** What may not appear in a surface a wallet can appear on. */
+const NO_SCRIPT = [
+  {
+    pattern: /injectedJavaScript/,
+    why: 'WebKit turns Apple Pay off on any page the host app has added scripts to',
+  },
+  {
+    pattern: /onMessage\s*[:=]/,
+    why: 'a page-to-app bridge counts as an injected script on iOS and disables Apple Pay',
   },
 ];
 
@@ -79,6 +94,11 @@ const EXPORTS = [
   'fieldsChannelShim',
   'paylinkSdkUrl',
   'walletPageUrl',
+  'defaultBillingCountries',
+  'PaymentSheetStyle',
+  'PaymentSheetStrings',
+  'GetPayInPaymentSheet',
+  'PaymentSheetConfiguration',
 ];
 
 const failures = [];
@@ -96,6 +116,22 @@ function read(file) {
     fail(file, 'missing from dist — run `npm run build`');
 
     return undefined;
+  }
+}
+
+for (const file of UNSCRIPTED) {
+  const source = read(file);
+
+  if (source === undefined) {
+    fail(file, 'is missing — a surface a wallet appears on must still be checked');
+
+    continue;
+  }
+
+  for (const { pattern, why } of NO_SCRIPT) {
+    if (pattern.test(source)) {
+      fail(file, `contains ${pattern} — ${why}`);
+    }
   }
 }
 
@@ -152,5 +188,6 @@ if (failures.length > 0) {
 console.log(
   `Smoke test passed: ${BUNDLES.length} bundles and ${TYPES.length} declaration files hold to ` +
     `${FORBIDDEN.length} forbidden patterns, ${REQUIRED.length} required settings, ` +
-    `${EXTERNALS.length} externals and ${EXPORTS.length} public names.`,
+    `${EXTERNALS.length} externals and ${EXPORTS.length} public names, and ` +
+    `${UNSCRIPTED.length} wallet surfaces carry no script.`,
 );

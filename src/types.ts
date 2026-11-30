@@ -32,12 +32,17 @@ export type CheckoutStatusName = (typeof CheckoutStatus)[keyof typeof CheckoutSt
  * was sent somewhere a payment could be completed and the answer never came back. Do not
  * take payment again on it — read the invoice on your server, and wait for the
  * `invoice.paid` webhook, which arrives whether or not the app was still listening.
+ *
+ * `checkout_unavailable` means the checkout could not be shown at all, so the payer never
+ * got to pay. Only the payment sheet reports it, and only with its fallback to the hosted
+ * checkout turned off: nothing was charged and nothing was declined.
  */
 export const CheckoutResultCode = {
   UnreadableReturnLink: 'unreadable_return_link',
   WrongInvoice: 'wrong_invoice',
   UnexpectedInvoiceStatus: 'unexpected_invoice_status',
   OutcomeUnknown: 'outcome_unknown',
+  CheckoutUnavailable: 'checkout_unavailable',
 } as const;
 
 /** Union of the {@link CheckoutResultCode} values. */

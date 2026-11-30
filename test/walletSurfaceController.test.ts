@@ -1,0 +1,246 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { WalletSurfaceController } from '../src/sheet/walletSurfaceController';
+import type { WalletSurfaceOptions } from '../src/sheet/walletSurfaceController';
+import type { PayLinkFieldsSession } from '../src/sheet/fieldsSession';
+import { CheckoutStatus } from '../src/types';
+
+const PAGE = 'https://shop.example.com/paylink-fields.html';
+const RETURN_URL = 'myapp://payment-return';
+
+const SESSION: PayLinkFieldsSession = {
+  clientToken: 'tok',
+  sdkUrl: 'https://pay.getpayin.com/sdk/paylink-fields-v1.js',
+  origin: 'https://shop.example.com',
+  checkoutUrl: 'https://pay.getpayin.com/checkout/abc',
+  invoiceId: 4512,
+};
+
+function buildSurface(overrides: Partial<WalletSurfaceOptions> = {}) {
+  const onComplete = vi.fn();
+  const onCharging = vi.fn();
+  const onChargingAfterLeaving = vi.fn();
+  const onUnavailable = vi.fn();
+  const onChallenge = vi.fn();
+
+  const surface = new WalletSurfaceController({
+    session: SESSION,
+    returnUrl: RETURN_URL,
+    onComplete,
+    onCharging,
+    onChargingAfterLeaving,
+    onUnavailable,
+    onChallenge,
+    ...overrides,
+  });
+
+  return { surface, onComplete, onCharging, onChargingAfterLeaving, onUnavailable, onChallenge };
+}
+
+describe('the page marking its charge', () => {
+  /*
+   * The charge runs for seconds after the wallet's own sheet closes, and a host that
+   * stops waiting in that window reports a payment that may well go through as one that
+   * did not.
+   */
+  it('says the charge is out, once', () => {
+    const { surface, onCharging } = buildSurface();
+
+    surface.noticeUrl(`${PAGE}#paylink-charging`);
+    surface.noticeUrl(`${PAGE}#paylink-charging`);
+
+    expect(onCharging).toHaveBeenCalledTimes(1);
+  });
+
+  /* The page may have marked it just before it was emptied, and that charge is out. */
+  it('says so to the other callback once the surface has left', () => {
+    const { surface, onCharging, onChargingAfterLeaving } = buildSurface();
+
+    surface.stop();
+    surface.noticeUrl(`${PAGE}#paylink-charging`);
+
+    expect(onCharging).not.toHaveBeenCalled();
+    expect(onChargingAfterLeaving).toHaveBeenCalledTimes(1);
+  });
+
+  it('says nothing else once a charge is out', () => {
+    const { surface, onUnavailable, onChallenge } = buildSurface();
+
+    surface.noticeUrl(`${PAGE}#paylink-charging`);
+    surface.noticeUrl(`${PAGE}#paylink-wallet-unavailable`);
+    surface.noticeUrl(`${PAGE}#paylink-challenge`);
+
+    expect(onUnavailable).not.toHaveBeenCalled();
+    expect(onChallenge).not.toHaveBeenCalled();
+  });
+});
+
+describe('a wallet that cannot be shown', () => {
+  it('is reported once, however it is found out', () => {
+    const { surface, onUnavailable } = buildSurface();
+
+    surface.noticeUrl(`${PAGE}#paylink-wallet-unavailable`);
+    surface.loadFailed();
+
+    expect(onUnavailable).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not reported after the surface has left', () => {
+    const { surface, onUnavailable } = buildSurface();
+
+    surface.stop();
+    surface.loadFailed();
+
+    expect(onUnavailable).not.toHaveBeenCalled();
+  });
+});
+
+describe('the issuer’s check', () => {
+  /* Both platforms can report the same mark twice: iOS as a navigation, Android as an address. */
+  it('is reported once per change, not once per message', () => {
+    const { surface, onChallenge } = buildSurface();
+
+    surface.noticeUrl(`${PAGE}#paylink-challenge`);
+    surface.noticeUrl(`${PAGE}#paylink-challenge`);
+    surface.noticeUrl(`${PAGE}#paylink-challenge-ended`);
+    surface.noticeUrl(`${PAGE}#paylink-challenge-ended`);
+
+    expect(onChallenge.mock.calls).toEqual([[true], [false]]);
+  });
+
+  /* A check that is passed is followed by the charge, not by the check going. */
+  it('is left standing when the charge follows it', () => {
+    const { surface, onChallenge, onCharging } = buildSurface();
+
+    surface.noticeUrl(`${PAGE}#paylink-challenge`);
+    surface.noticeUrl(`${PAGE}#paylink-charging`);
+
+    expect(onChallenge.mock.calls).toEqual([[true]]);
+    expect(onCharging).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('what may hold the wallet’s page', () => {
+  it('lets the shop’s own page and PayLink’s hold it', () => {
+    const { surface } = buildSurface();
+
+    expect(surface.mayNavigateTo(`${PAGE}#paylink-charging`, true)).toBe(true);
+    expect(surface.mayNavigateTo('https://pay.getpayin.com/checkout/abc/step', true)).toBe(true);
+  });
+
+  /*
+   * This page is the one the sheet takes the wallet's return link from, so a page it is
+   * sent to could hand back a "paid" for this invoice.
+   */
+  it('refuses any other website', () => {
+    const { surface, onUnavailable } = buildSurface();
+
+    surface.pageFinished();
+
+    expect(surface.mayNavigateTo('https://elsewhere.example/pay', true)).toBe(false);
+    expect(onUnavailable).not.toHaveBeenCalled();
+  });
+
+  it('reports a wallet that was sent elsewhere before it ever loaded', () => {
+    const { surface, onUnavailable } = buildSurface();
+
+    expect(surface.mayNavigateTo('https://elsewhere.example/pay', true)).toBe(false);
+    expect(onUnavailable).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a page with no address of its own', () => {
+    const { surface } = buildSurface();
+
+    expect(surface.mayNavigateTo('about:blank', true)).toBe(false);
+    expect(surface.mayNavigateTo('data:text/html,<p>hi', true)).toBe(false);
+  });
+
+  /* The wallet and the bank draw their own steps in frames. */
+  it('never judges a frame', () => {
+    const { surface } = buildSurface();
+
+    expect(surface.mayNavigateTo('https://gateway.example/wallet', false)).toBe(true);
+  });
+
+  it('ends the checkout on the return link', () => {
+    const { surface, onComplete } = buildSurface({ expectedInvoiceId: 4512 });
+
+    expect(
+      surface.mayNavigateTo(`${RETURN_URL}?success=1&invoice_id=4512&invoice_status=PAID`, true),
+    ).toBe(false);
+    expect(onComplete.mock.calls[0]?.[0]).toMatchObject({ status: CheckoutStatus.Paid });
+  });
+
+  it('passes over a return link for another invoice', () => {
+    const { surface, onComplete } = buildSurface({ expectedInvoiceId: 4512 });
+
+    surface.mayNavigateTo(`${RETURN_URL}?success=1&invoice_id=9999`, true);
+
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+});
+
+describe('a surface that has left the screen', () => {
+  /*
+   * Android never asks about a page the app loads itself, so a page coming up behind the
+   * blank one would be holding the payment's token.
+   */
+  it('follows nothing but the blank page that empties it', () => {
+    const { surface } = buildSurface();
+
+    surface.stop();
+
+    expect(surface.mayNavigateTo('about:blank', true)).toBe(true);
+    expect(surface.mayNavigateTo(PAGE, true)).toBe(false);
+    expect(surface.mayNavigateTo('https://pay.getpayin.com/checkout/abc', true)).toBe(false);
+  });
+
+  it('still reads a charge its page marked on the way out', () => {
+    const { surface, onChargingAfterLeaving } = buildSurface();
+
+    surface.stop();
+    surface.mayNavigateTo(`${PAGE}#paylink-charging`, true);
+
+    expect(onChargingAfterLeaving).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers nothing for a frame', () => {
+    const { surface, onChargingAfterLeaving } = buildSurface();
+
+    surface.stop();
+    surface.mayNavigateTo(`${PAGE}#paylink-charging`, false);
+
+    expect(onChargingAfterLeaving).not.toHaveBeenCalled();
+  });
+});
+
+describe('an address with nothing to say', () => {
+  it('is passed over', () => {
+    const { surface, onCharging, onChallenge, onUnavailable } = buildSurface();
+
+    surface.noticeUrl(undefined);
+    surface.noticeUrl(PAGE);
+    surface.noticeUrl(`${PAGE}#something-else`);
+
+    expect(onCharging).not.toHaveBeenCalled();
+    expect(onChallenge).not.toHaveBeenCalled();
+    expect(onUnavailable).not.toHaveBeenCalled();
+  });
+});
+
+describe('a link to another app', () => {
+  /*
+   * The wallet's page is PayLink's, and a bank app step belongs to the card box's own
+   * check, not here: the surface opens nothing and says so where a developer can read it.
+   */
+  it('is refused rather than opened, and said in a log', () => {
+    const log = vi.fn();
+    const { surface } = buildSurface({ log });
+
+    surface.pageFinished();
+
+    expect(surface.mayNavigateTo('bankapp://pay/9f2', true)).toBe(false);
+    expect(log.mock.calls[0]?.[0]).toContain('refused a link to bankapp:');
+    expect(log.mock.calls[0]?.[0]).not.toContain('9f2');
+  });
+});

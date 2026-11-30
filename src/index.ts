@@ -3,6 +3,16 @@ export { CardSaveStatus, cardSaveFromCheckout, isCardSaved, readCardSave } from 
 export type { CardSaveResult, CardSaveStatusName } from './cardSave';
 
 export { GetPayInProvider } from './components/GetPayInProvider';
+export { GetPayInPaymentSheet } from './paymentSheet';
+export type { PaymentSheetConfiguration } from './sheet/paymentSheetConfiguration';
+export { PaymentSheetView } from './components/PaymentSheetView';
+export type { PaymentSheetViewProps } from './components/PaymentSheetView';
+export { CardBox } from './components/CardBox';
+export type { CardBoxProps } from './components/CardBox';
+export { WalletButton } from './components/WalletButton';
+export type { WalletButtonProps } from './components/WalletButton';
+export { BillingFormView } from './components/BillingFormView';
+export type { BillingFormViewProps } from './components/BillingFormView';
 export { GetPayInCheckoutView } from './components/GetPayInCheckoutView';
 
 export { createPaymentReturnRedirect } from './nativeIntent';
@@ -74,8 +84,39 @@ export {
 } from './sheet/fieldsPage';
 export type { FieldsPageOptions, WalletPageOptions } from './sheet/fieldsPage';
 export { fieldsChannelShim } from './sheet/fieldsChannel';
+export { defaultBillingCountries } from './sheet/billingCountries';
+export type { BillingCountry } from './sheet/billingCountries';
+export { billingRegionsOf } from './sheet/billingRegions';
+export type { BillingRegion } from './sheet/billingRegions';
+export {
+  billingDetailsFor,
+  billingFormRows,
+  emptyBillingFields,
+  hasRegion,
+} from './sheet/billingForm';
+export type { BillingFields, BillingFormRow } from './sheet/billingForm';
+export { defaultSheetStrings, sheetStrings } from './sheet/sheetStrings';
+export type { PaymentSheetStrings } from './sheet/sheetStrings';
+export { defaultSheetStyle, sheetStyle, styleCssVariables } from './sheet/sheetStyle';
+export type { PaymentSheetStyle } from './sheet/sheetStyle';
 export { CardFieldsController } from './sheet/cardFieldsController';
 export type { CardFieldsOptions, CardPagePort } from './sheet/cardFieldsController';
+export {
+  anotherPaymentIsOut,
+  canPayByCard,
+  chargeIsOut,
+  emptySheetState,
+  isSettling,
+  resultOfLeaving,
+  savedCardWouldBeSecond,
+  unconfirmedResult,
+  verdictForFailure,
+  verdictForResult,
+  walletShown,
+} from './sheet/paymentSheetState';
+export type { PaymentSheetState, SheetVerdict } from './sheet/paymentSheetState';
+export { WalletSurfaceController } from './sheet/walletSurfaceController';
+export type { WalletSurfaceOptions } from './sheet/walletSurfaceController';
 
 export type {
   CheckoutOptions,

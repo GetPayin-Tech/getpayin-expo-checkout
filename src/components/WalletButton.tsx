@@ -1,0 +1,160 @@
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
+import { WebView } from 'react-native-webview';
+import type { WebViewNavigation } from 'react-native-webview';
+
+import type { CheckoutResult } from '../types';
+import { walletPageUrl } from '../sheet/fieldsPage';
+import type { PayLinkFieldsSession } from '../sheet/fieldsSession';
+import type { PaymentWalletName } from '../sheet/savedCard';
+import { WalletSurfaceController } from '../sheet/walletSurfaceController';
+import { buildCheckoutWebViewProps } from '../webview/platformProps';
+import { toNavigationRequest } from '../webview/topFrame';
+
+/** The argument `onShouldStartLoadWithRequest` is called with. */
+type ShouldStartLoadRequest = WebViewNavigation & { readonly isTopFrame?: boolean };
+
+/** What the wallet button is given. */
+export interface WalletButtonProps {
+  /** The payment, as `/init` described it. */
+  readonly session: PayLinkFieldsSession;
+
+  /** The page you host on the origin registered for this integration. */
+  readonly pageUrl: string;
+
+  /** Headers the page is asked for with, for an origin that will not serve it without. */
+  readonly pageHeaders?: Record<string, string>;
+
+  /** The one wallet this payment's capture context carries. */
+  readonly wallet: PaymentWalletName;
+
+  /** The link the charge comes back to, which is what ends it. */
+  readonly returnUrl: string;
+
+  /** The invoice this payment is for, so a link naming another one is refused. */
+  readonly expectedInvoiceId?: string | number;
+
+  /** Other schemes this app answers to, refused like the return link's own. */
+  readonly ownSchemes?: readonly string[];
+
+  /** How tall the button is drawn. */
+  readonly height: number;
+
+  /** Called once, with the outcome, when the wallet charge comes back. */
+  readonly onComplete: (result: CheckoutResult) => void;
+
+  /** Called once, when the page says the wallet's charge is out and its answer is due. */
+  readonly onCharging?: () => void;
+
+  /** Called once, when the page marked its charge as the surface left the screen. */
+  readonly onChargingAfterLeaving?: () => void;
+
+  /** Called once, when the page says it cannot show the wallet. */
+  readonly onUnavailable?: () => void;
+
+  /** Called with whether the issuer's check is up on the wallet's own surface. */
+  readonly onChallenge?: (showing: boolean) => void;
+}
+
+/**
+ * The wallet button, rendered by PayLink inside a web view that is **never scripted**.
+ *
+ * It looks like one more row on the sheet and behaves like one, but it cannot be one: a
+ * wallet sheet opens only from a real tap on the wallet's own button, and WebKit turns
+ * Apple Pay off on any page the host app has added scripts to. So this surface injects
+ * nothing, registers no message handler, and is told what to do through the fragment of
+ * the address it loads. It answers the only way an unscripted page can — by navigating —
+ * and every one of those navigations is judged by its controller.
+ *
+ * Keep it mounted until `onComplete`. A surface that leaves ends its page, and a charge
+ * its page had already marked is reported to `onChargingAfterLeaving` instead.
+ */
+export function WalletButton(props: WalletButtonProps): React.JSX.Element {
+  const { height, pageHeaders, session, pageUrl, wallet, returnUrl, expectedInvoiceId } = props;
+  const surface = useRef<WalletSurfaceController>(null);
+
+  /* Everything the controller reads when it is called, rather than when it is built. */
+  const latest = useRef(props);
+
+  useEffect(() => {
+    latest.current = props;
+  });
+
+  const platformProps = useMemo(() => buildCheckoutWebViewProps(Platform.OS), []);
+
+  /*
+   * The page carries the client token in its fragment, which a browser never sends to a
+   * server, and it is spent on one payment within the hour.
+   */
+  const uri = useMemo(
+    () =>
+      walletPageUrl({
+        pageUrl,
+        clientToken: session.clientToken,
+        wallets: [wallet],
+        sdkUrl: session.sdkUrl,
+      }),
+    [pageUrl, session, wallet],
+  );
+
+  /*
+   * One surface per payment. A surface that goes ends its page: the web view outlives the
+   * view, and a wallet charge it was still preparing would otherwise go out seconds later
+   * with nobody holding for it.
+   */
+  useEffect(() => {
+    const controller = new WalletSurfaceController({
+      session,
+      returnUrl,
+      ...(expectedInvoiceId === undefined ? {} : { expectedInvoiceId }),
+      ownSchemes: latest.current.ownSchemes ?? [],
+      onComplete: (result) => latest.current.onComplete(result),
+      onCharging: () => latest.current.onCharging?.(),
+      onChargingAfterLeaving: () => latest.current.onChargingAfterLeaving?.(),
+      onUnavailable: () => latest.current.onUnavailable?.(),
+      onChallenge: (showing) => latest.current.onChallenge?.(showing),
+    });
+
+    surface.current = controller;
+
+    return () => {
+      controller.stop();
+      surface.current = null;
+    };
+  }, [session, returnUrl, expectedInvoiceId]);
+
+  const handleNavigation = useCallback((request: ShouldStartLoadRequest) => {
+    const navigation = toNavigationRequest(request, Platform.OS);
+
+    return surface.current?.mayNavigateTo(navigation.url, navigation.isTopFrame) ?? false;
+  }, []);
+
+  const handleUrlChange = useCallback(
+    (event: WebViewNavigation) => surface.current?.noticeUrl(event.url),
+    [],
+  );
+
+  const handleLoadEnd = useCallback(() => surface.current?.pageFinished(), []);
+
+  const handleError = useCallback(() => surface.current?.loadFailed(), []);
+
+  return (
+    <View style={[styles.row, { height }]}>
+      <WebView
+        {...platformProps}
+        source={{ uri, ...(pageHeaders === undefined ? {} : { headers: pageHeaders }) }}
+        onShouldStartLoadWithRequest={handleNavigation}
+        onNavigationStateChange={handleUrlChange}
+        onLoadEnd={handleLoadEnd}
+        onError={handleError}
+        onHttpError={handleError}
+        style={styles.page}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { backgroundColor: 'transparent', flex: 1 },
+  row: { overflow: 'hidden', width: '100%' },
+});
