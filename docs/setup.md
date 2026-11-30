@@ -16,7 +16,7 @@ depend on.
    app. The server-side SDK for that is
    [`@getpayin/getpayin`](https://www.npmjs.com/package/@getpayin/getpayin).
 
-For the hosted checkout, that is everything. The [payment sheet](payment-sheet.md), which
+For the hosted checkout, that is everything. The [hosted fields](hosted-fields.md), which
 keeps the payer inside your app, needs two more: hosted fields enabled on your company, and
 one page served from the origin registered on your integration. That guide covers both.
 
@@ -123,5 +123,5 @@ For Google Pay inside your app's own screen, see [Google Pay on Android](google-
 
 ## Next
 
-[Taking payments](taking-payments.md), then [the payment sheet](payment-sheet.md) if you
+[Taking payments](taking-payments.md), then [the hosted fields](hosted-fields.md) if you
 want the payer to stay in your app.

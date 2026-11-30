@@ -75,7 +75,7 @@ causes, in the order worth checking:
    payment and show the sheet in the same run; do not cache it.
 3. **Hosted fields are not enabled on the company.** Then `/init` carries no `fields` block
    at all and `fieldsSessionFromInit` returns `undefined` — see
-   [the payment sheet](payment-sheet.md#if-hosted-fields-are-not-available).
+   [the hosted fields](hosted-fields.md#if-hosted-fields-are-not-available).
 
 To see which, turn the fallback off and read the failure instead of being handed over:
 
