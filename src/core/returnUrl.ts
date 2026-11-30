@@ -307,20 +307,21 @@ export interface ReturnResolution {
 }
 
 /**
- * Refuses a `paid` that does not belong to the invoice the checkout was opened for.
+ * Refuses a claim of payment that does not name the invoice it was made for.
  *
- * Only `paid` is downgraded. A `not_paid` or `cancelled` carries no claim worth checking,
- * and rewriting it would lose the reason the payer was given.
+ * Only a claim of payment. A refusal carries no claim worth checking, and rewriting one
+ * would take away the reason the payer was given and the retry that goes with it: a card
+ * the gateway declined is a card the payer can replace, whatever invoice the message
+ * named or failed to name.
  *
  * Both sides go through `invoiceIdFrom` and `normalizeInvoiceId`, so a number from the
  * server and the text in the link are compared in one form. Only `undefined` means no
  * invoice to bind to; anything the validator would refuse — `null`, `''`, `NaN`, a number
- * past `Number.MAX_SAFE_INTEGER`, an object — binds to nothing, so a `paid` is refused.
- * `open()` and the view reject those values up front (`assertExpectedInvoiceId`); this is
- * the fail-closed backstop for callers of the lower-level exports, and it refuses exactly
- * what the validator refuses.
+ * past `Number.MAX_SAFE_INTEGER`, an object — binds to nothing, so a payment is refused.
+ * `open()` and the view reject those values up front; this is the fail-closed backstop
+ * for callers of the lower-level exports, and it refuses exactly what they refuse.
  */
-function bindToInvoice(
+function bindPaymentToInvoice(
   result: CheckoutResult,
   expectedInvoiceId?: string | number,
 ): CheckoutResult {
@@ -349,14 +350,21 @@ function bindToInvoice(
  *
  * Two sources make such a claim: the return link a hosted checkout comes back with, and
  * the payment message the card fields post. They are read differently — one is a URL, the
- * other is JSON — but what the claim has to survive is the same, so both end here: only
- * `PAID` is paid, and a paid claim for another invoice is refused.
+ * other is JSON — but what the claim has to survive is the same: only `PAID` is paid, and
+ * a payment claimed for another invoice is refused.
+ *
+ * A refusal is left as it was. A link and a charge differ there, and deliberately: a link
+ * arrives from anywhere on the phone, so one that does not name this checkout's invoice
+ * is not this checkout's at all, decline included. A charge's answer comes back over the
+ * channel the sheet sent it on, carrying the code that charge was sent with, so a decline
+ * on it is this payer's card being refused — and it leaves the sheet open for them to try
+ * another, which is the whole point of a sheet.
  */
 export function settlePaidClaim(
   claim: CheckoutResult,
   expectedInvoiceId?: string | number,
 ): CheckoutResult {
-  return bindToInvoice(bindToInvoiceStatus(claim), expectedInvoiceId);
+  return bindPaymentToInvoice(bindToInvoiceStatus(claim), expectedInvoiceId);
 }
 
 /**

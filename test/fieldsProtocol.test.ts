@@ -367,3 +367,37 @@ describe('an amount the page could not mean', () => {
     });
   });
 });
+
+describe('a charge the gateway refused', () => {
+  /*
+   * The answer came back over the channel the sheet sent the charge on, carrying that
+   * charge's code, so a decline on it is this payer's card being refused. Reading it as
+   * another invoice's would close the sheet on a payer who only needs another card.
+   */
+  it('stays a decline the payer can try again after, whatever invoice it names', () => {
+    const declined = resultFromPayment(
+      { type: 'payment', success: false, message: 'Card declined' },
+      4512,
+    );
+
+    expect(declined).toMatchObject({
+      status: CheckoutStatus.NotPaid,
+      message: 'Card declined',
+    });
+    expect(declined.code).toBeUndefined();
+
+    const forAnother = resultFromPayment(
+      { type: 'payment', success: false, invoiceId: 9999, message: 'Card declined' },
+      4512,
+    );
+
+    expect(forAnother.code).toBeUndefined();
+  });
+
+  /* A claim of payment is held to the invoice it was made for, however it arrived. */
+  it('is not the same as a payment claimed for another invoice', () => {
+    expect(resultFromPayment({ type: 'payment', success: true, invoiceId: 9999 }, 4512).code).toBe(
+      CheckoutResultCode.WrongInvoice,
+    );
+  });
+});
