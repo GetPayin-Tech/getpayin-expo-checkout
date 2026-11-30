@@ -1,12 +1,13 @@
-# The payment sheet
+# The hosted fields
 
-The payment sheet takes a card payment **inside your app**. The payer never leaves it: a
-wallet button, their saved cards and a card form, drawn over your own screen.
+Hosted fields take a card payment **inside your app**. The payer never leaves it: a wallet
+button, their saved cards and a card form, drawn over your own screen by the package's
+payment sheet.
 
 The card number and the security code are not yours to hold. They are rendered by the
 gateway inside a page you host, so they never touch your JavaScript, your state or your
-server. That page is what "hosted fields" means, and setting it up is the one extra step
-the sheet needs over the [hosted checkout](taking-payments.md).
+server. That page is what makes them "hosted", and setting it up is the one extra step
+this needs over the [hosted checkout](taking-payments.md).
 
 If you only want to take a payment and do not mind the payer leaving your app, use the
 hosted checkout instead. It needs no page of your own.
