@@ -9,6 +9,7 @@ import {
   readReturnClaim,
   readReturnInvoiceId,
   returnLinkAnswers,
+  settlePaidClaim,
 } from '../src/core/returnUrl';
 import { CheckoutResultCode, CheckoutStatus } from '../src/types';
 
@@ -365,5 +366,49 @@ describe('a field name holding a bracket or a control character', () => {
     expect(readCheckoutResult('myapp://payment-return?success=1&a%00b=1').code).toBe(
       CheckoutResultCode.UnreadableReturnLink,
     );
+  });
+});
+
+describe('settlePaidClaim', () => {
+  /* A charge's answer is this payer's card being refused, not another invoice's result. */
+  it('leaves a refusal alone, whatever invoice it names', () => {
+    const declined = settlePaidClaim(
+      { status: CheckoutStatus.NotPaid, invoiceId: '9999', message: 'Declined' },
+      4512,
+    );
+
+    expect(declined).toMatchObject({ status: CheckoutStatus.NotPaid, message: 'Declined' });
+    expect(declined.code).toBeUndefined();
+  });
+
+  it('refuses a payment claimed for another invoice, or for none', () => {
+    expect(settlePaidClaim({ status: CheckoutStatus.Paid, invoiceId: '9999' }, 4512).code).toBe(
+      CheckoutResultCode.WrongInvoice,
+    );
+    expect(settlePaidClaim({ status: CheckoutStatus.Paid }, 4512).code).toBe(
+      CheckoutResultCode.WrongInvoice,
+    );
+  });
+
+  it('takes a payment for the invoice it was made for', () => {
+    expect(
+      settlePaidClaim({ status: CheckoutStatus.Paid, invoiceId: '04512' }, 4512),
+    ).toMatchObject({ status: CheckoutStatus.Paid });
+  });
+
+  /* Only PAID is paid, before any question of which invoice it was. */
+  it('refuses a payment whose invoice is not paid in full', () => {
+    expect(
+      settlePaidClaim(
+        { status: CheckoutStatus.Paid, invoiceId: '4512', invoiceStatus: 'AUTHORIZED' },
+        4512,
+      ).code,
+    ).toBe(CheckoutResultCode.UnexpectedInvoiceStatus);
+  });
+
+  it('binds nothing when the caller named no invoice', () => {
+    expect(settlePaidClaim({ status: CheckoutStatus.Paid, invoiceId: '9999' })).toMatchObject({
+      status: CheckoutStatus.Paid,
+    });
   });
 });
