@@ -74,6 +74,21 @@ export {
 } from './sheet/fieldsPage';
 export type { FieldsPageOptions, WalletPageOptions } from './sheet/fieldsPage';
 export { fieldsChannelShim } from './sheet/fieldsChannel';
+export { defaultBillingCountries } from './sheet/billingCountries';
+export type { BillingCountry } from './sheet/billingCountries';
+export { billingRegionsOf } from './sheet/billingRegions';
+export type { BillingRegion } from './sheet/billingRegions';
+export {
+  billingDetailsFor,
+  billingFormRows,
+  emptyBillingFields,
+  hasRegion,
+} from './sheet/billingForm';
+export type { BillingFields, BillingFormRow } from './sheet/billingForm';
+export { defaultSheetStrings, sheetStrings } from './sheet/sheetStrings';
+export type { PaymentSheetStrings } from './sheet/sheetStrings';
+export { defaultSheetStyle, sheetStyle, styleCssVariables } from './sheet/sheetStyle';
+export type { PaymentSheetStyle } from './sheet/sheetStyle';
 export { CardFieldsController } from './sheet/cardFieldsController';
 export type { CardFieldsOptions, CardPagePort } from './sheet/cardFieldsController';
 

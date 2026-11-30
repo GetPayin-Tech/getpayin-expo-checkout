@@ -79,6 +79,9 @@ const EXPORTS = [
   'fieldsChannelShim',
   'paylinkSdkUrl',
   'walletPageUrl',
+  'defaultBillingCountries',
+  'PaymentSheetStyle',
+  'PaymentSheetStrings',
 ];
 
 const failures = [];
