@@ -14,6 +14,11 @@ Google Pay is not offered on iPhone: Google only allows it in Safari, not inside
 This package holds no secret and signs nothing. Your server creates the payment and
 confirms it; the app only shows the checkout and reports what came back.
 
+There are two ways to take the payment. The **hosted checkout** above needs nothing of your
+own and is where to start. The **payment sheet** keeps the payer inside your app — a wallet
+button, their saved cards and a card form — in exchange for hosting one page on your own
+origin. See [The payment sheet](docs/payment-sheet.md).
+
 ## Install
 
 ```bash
@@ -78,6 +83,7 @@ paying. See [Setup](docs/setup.md#expo-router).
 | ------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | [Setup](docs/setup.md)                      | Prerequisites, install, the provider, expo-router, and the iOS and Android configuration.  |
 | [Taking payments](docs/taking-payments.md)  | Opening a checkout, reading the result, confirming it, retries, and using your own screen. |
+| [The payment sheet](docs/payment-sheet.md)  | Taking the payment inside your app with hosted fields: the page, then each step.           |
 | [Google Pay on Android](docs/google-pay.md) | Getting Google's approval for in-app Google Pay, and the device requirements.              |
 | [API reference](docs/api.md)                | Every export, option, type and error.                                                      |
 | [Security model](docs/security.md)          | What the package guarantees, what it cannot, and what your server must do.                 |
