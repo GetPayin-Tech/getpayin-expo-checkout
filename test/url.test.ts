@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isSameTarget, normalizeToken, parseUrl, readQuery } from '../src/core/url';
+import { isSameTarget, linkForLog, normalizeToken, parseUrl, readQuery } from '../src/core/url';
 
 describe('parseUrl', () => {
   it('splits a custom app scheme', () => {
@@ -108,5 +108,26 @@ describe('normalizeToken', () => {
   it('strips case, spacing and separators', () => {
     expect(normalizeToken('  Not_Paid ')).toBe('notpaid');
     expect(normalizeToken('user-cancelled')).toBe('usercancelled');
+  });
+});
+
+describe('linkForLog', () => {
+  /* A bank's link carries its own one-time values, so a log says where, never what. */
+  it('names where a link went and nothing it carried', () => {
+    expect(linkForLog('https://bank.example/step-up?token=secret&id=4512')).toBe(
+      'https://bank.example',
+    );
+  });
+
+  it('drops any userinfo in front of the host', () => {
+    expect(linkForLog('https://user:pass@bank.example/step-up')).toBe('https://bank.example');
+  });
+
+  it('names a scheme with no host by its scheme alone', () => {
+    expect(linkForLog('tel:+201234567890')).toBe('tel:');
+  });
+
+  it('says so when there is no scheme to name', () => {
+    expect(linkForLog('not a url')).toBe('a link with no scheme');
   });
 });

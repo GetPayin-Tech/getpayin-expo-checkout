@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createSessionHost } from '../src/sessions/sessionHost';
 import type { CheckoutRequest } from '../src/types';
-import { CheckoutStatus } from '../src/types';
+import { CheckoutResultCode, CheckoutStatus } from '../src/types';
 
 const REQUEST: CheckoutRequest = {
   checkoutUrl: 'https://pay.getpayin.com/checkout/abc',
@@ -95,5 +95,99 @@ describe('createSessionHost', () => {
     host.cancel();
 
     await expect(second).resolves.toMatchObject({ status: CheckoutStatus.Cancelled });
+  });
+});
+
+describe('a close nobody can confirm', () => {
+  /*
+   * The link was passed over and the checkout is still waiting, but the real payment may
+   * be running. A payer who gives up and closes has not cancelled anything.
+   */
+  it('reports a close after a passed-over link as unconfirmed', async () => {
+    const host = createSessionHost(() => {});
+    const pending = host.present(REQUEST);
+
+    host.holdUnconfirmed();
+    host.cancel();
+
+    await expect(pending).resolves.toMatchObject({
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.OutcomeUnknown,
+    });
+  });
+
+  it('reports an ordinary close as cancelled', async () => {
+    const host = createSessionHost(() => {});
+    const pending = host.present(REQUEST);
+
+    host.cancel();
+
+    await expect(pending).resolves.toMatchObject({ status: CheckoutStatus.Cancelled });
+  });
+
+  it('holds nothing when no checkout is open', async () => {
+    const host = createSessionHost(() => {});
+
+    host.holdUnconfirmed();
+
+    const pending = host.present(REQUEST);
+
+    host.cancel();
+
+    await expect(pending).resolves.toMatchObject({ status: CheckoutStatus.Cancelled });
+  });
+
+  it('starts the next checkout as one a close would cancel', async () => {
+    const host = createSessionHost(() => {});
+    const first = host.present(REQUEST);
+
+    host.holdUnconfirmed();
+    host.cancel();
+    await first;
+
+    const second = host.present(REQUEST);
+
+    host.cancel();
+
+    await expect(second).resolves.toMatchObject({ status: CheckoutStatus.Cancelled });
+  });
+
+  /* A failure after the page loaded may come after the charge; before it, nothing ran. */
+  it('reports a failure after the page loaded as unconfirmed', async () => {
+    const host = createSessionHost(() => {});
+    const pending = host.present(REQUEST);
+
+    host.pageLoaded();
+    host.loadFailed();
+    host.cancel('The checkout could not be loaded.');
+
+    await expect(pending).resolves.toMatchObject({
+      code: CheckoutResultCode.OutcomeUnknown,
+    });
+  });
+
+  it('reports a failure before the page loaded as cancelled', async () => {
+    const host = createSessionHost(() => {});
+    const pending = host.present(REQUEST);
+
+    host.loadFailed();
+    host.cancel('The checkout could not be loaded.');
+
+    await expect(pending).resolves.toMatchObject({
+      status: CheckoutStatus.Cancelled,
+      message: 'The checkout could not be loaded.',
+    });
+  });
+
+  it('keeps an unmount that follows a passed-over link unconfirmed', async () => {
+    const host = createSessionHost(() => {});
+    const pending = host.present(REQUEST);
+
+    host.holdUnconfirmed();
+    host.dispose();
+
+    await expect(pending).resolves.toMatchObject({
+      code: CheckoutResultCode.OutcomeUnknown,
+    });
   });
 });

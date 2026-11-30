@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CardSaveStatus } from '../src/cardSave';
 import { GetPayInCheckout } from '../src/checkout';
 import {
   GetPayInConfigError,
@@ -8,7 +9,7 @@ import {
 } from '../src/errors';
 import { registerPresenter, unregisterPresenter } from '../src/sessions/registry';
 import type { CheckoutPresenter } from '../src/types';
-import { CheckoutStatus } from '../src/types';
+import { CheckoutResultCode, CheckoutStatus } from '../src/types';
 
 const platform = vi.hoisted(() => ({ OS: 'ios' as string }));
 
@@ -188,5 +189,53 @@ describe('GetPayInCheckout.open', () => {
       checkoutUrl: CHECKOUT_URL,
       options: { returnUrl: RETURN_URL, title: 'Pay for Gold Plan', headerShown: false },
     });
+  });
+});
+
+describe('GetPayInCheckout.saveCard', () => {
+  /*
+   * A verification is presented exactly as a checkout is; only what its result means
+   * differs. The invoice is meant to end unpaid, so an unpaid one is still a save.
+   */
+  it('reads the run as a save rather than as a payment', async () => {
+    registerPresenter(
+      (presenter = vi.fn(async () => ({
+        status: CheckoutStatus.NotPaid,
+        code: CheckoutResultCode.UnexpectedInvoiceStatus,
+        returnUrl: `${RETURN_URL}?success=1&invoice_id=4512&invoice_status=VOIDED`,
+      }))),
+    );
+
+    const save = await GetPayInCheckout.saveCard(
+      'https://pay.getpayin.com/tokenize/abc?invoice_id=4512',
+      { returnUrl: RETURN_URL },
+    );
+
+    expect(save.status).toBe(CardSaveStatus.Saved);
+    expect(save.verificationStatus).toBe('VOIDED');
+  });
+
+  /* The tokenization URL names the run's own invoice, so the app need not repeat it. */
+  it('binds to the verification the tokenization URL names', async () => {
+    registerPresenter(
+      (presenter = vi.fn(async () => ({
+        status: CheckoutStatus.Paid,
+        returnUrl: `${RETURN_URL}?success=1&invoice_id=9999`,
+      }))),
+    );
+
+    const save = await GetPayInCheckout.saveCard(
+      'https://pay.getpayin.com/tokenize/abc?invoice_id=4512',
+      { returnUrl: RETURN_URL },
+    );
+
+    expect(save.status).toBe(CardSaveStatus.NotSaved);
+    expect(save.code).toBe(CheckoutResultCode.WrongInvoice);
+  });
+
+  it('refuses a tokenization URL the package would refuse as a checkout', async () => {
+    await expect(
+      GetPayInCheckout.saveCard('not a url', { returnUrl: RETURN_URL }),
+    ).rejects.toBeInstanceOf(GetPayInConfigError);
   });
 });

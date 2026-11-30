@@ -27,11 +27,17 @@ export type CheckoutStatusName = (typeof CheckoutStatus)[keyof typeof CheckoutSt
  * shape of the link. `wrong_invoice` means the link named another invoice. The payer may
  * well have paid in both cases, so neither is a reason to ask for payment again before the
  * invoice has been checked on your server.
+ *
+ * `outcome_unknown` is the one result that is neither a payment nor a refusal: the payer
+ * was sent somewhere a payment could be completed and the answer never came back. Do not
+ * take payment again on it — read the invoice on your server, and wait for the
+ * `invoice.paid` webhook, which arrives whether or not the app was still listening.
  */
 export const CheckoutResultCode = {
   UnreadableReturnLink: 'unreadable_return_link',
   WrongInvoice: 'wrong_invoice',
   UnexpectedInvoiceStatus: 'unexpected_invoice_status',
+  OutcomeUnknown: 'outcome_unknown',
 } as const;
 
 /** Union of the {@link CheckoutResultCode} values. */
@@ -195,4 +201,21 @@ export interface GetPayInCheckoutViewProps extends CheckoutOptions {
    * never show it to a payer.
    */
   readonly onLoadError?: (message: string, detail?: string) => void;
+
+  /**
+   * Called once the checkout page has loaded, a page that failed to load included.
+   *
+   * It tells a failure that may follow a charge from one before the checkout ever loaded.
+   */
+  readonly onPageLoaded?: () => void;
+
+  /**
+   * Called when the page went to a return link that names another invoice, or none.
+   *
+   * Only with `expectedInvoiceId` set, or when the `checkoutUrl` names its own invoice.
+   * That link is not this checkout's answer, so the view stops it and goes on; but the
+   * real payment may still be running, so a screen of your own closed after it should
+   * report the payment as one nobody can confirm, never as cancelled.
+   */
+  readonly onPassedOver?: () => void;
 }

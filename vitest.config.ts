@@ -22,6 +22,7 @@ export default defineConfig({
         'src/core/**/*.ts',
         'src/webview/**/*.ts',
         'src/sessions/**/*.ts',
+        'src/cardSave.ts',
         'src/checkout.ts',
         'src/nativeIntent.ts',
         'src/errors.ts',

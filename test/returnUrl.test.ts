@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { cancelledResult, matchesReturnUrl, readCheckoutResult } from '../src/core/returnUrl';
+import {
+  cancelledResult,
+  invoiceBoundTo,
+  invoiceIdInCheckoutUrl,
+  matchesReturnUrl,
+  readCheckoutResult,
+  readReturnClaim,
+  readReturnInvoiceId,
+  returnLinkAnswers,
+} from '../src/core/returnUrl';
 import { CheckoutResultCode, CheckoutStatus } from '../src/types';
 
 const RETURN_URL = 'myapp://payment-return';
@@ -247,5 +256,114 @@ describe('cancelledResult', () => {
       status: CheckoutStatus.Cancelled,
       message: 'closed',
     });
+  });
+});
+
+describe('readReturnInvoiceId', () => {
+  it('reads the invoice a link names', () => {
+    expect(readReturnInvoiceId('myapp://payment-return?success=1&invoice_id=4512')).toBe('4512');
+  });
+
+  /* Said even by a link whose result cannot be read: it still says which checkout it is for. */
+  it('reads it from a link whose status cannot be read', () => {
+    expect(readReturnInvoiceId('myapp://payment-return?success=yes&invoice_id=4512')).toBe('4512');
+  });
+
+  it('is nothing when the link names none, or names one twice', () => {
+    expect(readReturnInvoiceId('myapp://payment-return?success=1')).toBeUndefined();
+    expect(
+      readReturnInvoiceId('myapp://payment-return?success=1&invoice_id=4512&invoice_id=9999'),
+    ).toBeUndefined();
+    expect(readReturnInvoiceId('myapp://payment-return?success=1&invoice_id=')).toBeUndefined();
+  });
+});
+
+describe('returnLinkAnswers', () => {
+  it('lets every link answer a checkout bound to nothing', () => {
+    expect(returnLinkAnswers('myapp://payment-return?success=1&invoice_id=9999')).toBe(true);
+  });
+
+  it('answers for the invoice it was opened for', () => {
+    expect(returnLinkAnswers('myapp://payment-return?success=1&invoice_id=4512', 4512)).toBe(true);
+  });
+
+  it('does not answer for another invoice, or for none', () => {
+    expect(returnLinkAnswers('myapp://payment-return?success=1&invoice_id=9999', 4512)).toBe(false);
+    expect(returnLinkAnswers('myapp://payment-return?success=1', 4512)).toBe(false);
+  });
+
+  it('does not answer when the invoice it was opened for cannot be read', () => {
+    expect(returnLinkAnswers('myapp://payment-return?success=1&invoice_id=4512', '  ')).toBe(false);
+  });
+});
+
+describe('invoiceIdInCheckoutUrl', () => {
+  it('reads the invoice a hosted URL names', () => {
+    expect(invoiceIdInCheckoutUrl('https://pay.getpayin.com/checkout/abc?invoice_id=4512')).toBe(
+      '4512',
+    );
+  });
+
+  it('is nothing when the URL names none or names a blank one', () => {
+    expect(invoiceIdInCheckoutUrl('https://pay.getpayin.com/checkout/abc')).toBeUndefined();
+    expect(
+      invoiceIdInCheckoutUrl('https://pay.getpayin.com/checkout/abc?invoice_id=%20'),
+    ).toBeUndefined();
+  });
+});
+
+describe('invoiceBoundTo', () => {
+  it('keeps what the app named, whatever the URL says', () => {
+    expect(invoiceBoundTo(4512, 'https://pay.getpayin.com/checkout/abc?invoice_id=9999')).toBe(
+      4512,
+    );
+  });
+
+  it('falls back to the invoice the checkout URL names', () => {
+    expect(invoiceBoundTo(undefined, 'https://pay.getpayin.com/checkout/abc?invoice_id=4512')).toBe(
+      '4512',
+    );
+  });
+
+  /* Binding to nothing beats binding to something unreadable: the checkout can still answer. */
+  it('binds to nothing when neither names an invoice that can be read', () => {
+    expect(invoiceBoundTo(undefined, 'https://pay.getpayin.com/checkout/abc')).toBeUndefined();
+    expect(
+      invoiceBoundTo(undefined, 'https://pay.getpayin.com/checkout/abc?invoice_id=+'),
+    ).toBeUndefined();
+  });
+});
+
+describe('readReturnClaim', () => {
+  /* The claim is what the link says; whether an unpaid invoice is a failure is the caller's. */
+  it('reports an unpaid invoice as the link sent it, with no downgrade', () => {
+    const claim = readReturnClaim('myapp://payment-return?success=1&invoice_status=VOIDED');
+
+    expect(claim.status).toBe(CheckoutStatus.Paid);
+    expect(claim.code).toBeUndefined();
+  });
+
+  it('refuses a link whose own fields cannot be read', () => {
+    expect(readReturnClaim('myapp://payment-return?success=yes').code).toBe(
+      CheckoutResultCode.UnreadableReturnLink,
+    );
+  });
+});
+
+describe('a field name holding a bracket or a control character', () => {
+  /*
+   * A server checking the signature over the raw query may read such a name as one of the
+   * four, so the link is refused rather than read one way here and another way there.
+   */
+  it('is unreadable, written or encoded', () => {
+    expect(readCheckoutResult('myapp://payment-return?success=1&success[]=0').code).toBe(
+      CheckoutResultCode.UnreadableReturnLink,
+    );
+    expect(readCheckoutResult('myapp://payment-return?success=1&a%5Bb%5D=1').code).toBe(
+      CheckoutResultCode.UnreadableReturnLink,
+    );
+    expect(readCheckoutResult('myapp://payment-return?success=1&a%00b=1').code).toBe(
+      CheckoutResultCode.UnreadableReturnLink,
+    );
   });
 });

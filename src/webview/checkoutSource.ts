@@ -1,3 +1,4 @@
+import { invoiceBoundTo } from '../core/returnUrl';
 import { assertCheckoutUrl, assertExpectedInvoiceId, assertReturnUrl } from '../core/validate';
 import { GetPayInCheckoutError } from '../errors';
 
@@ -35,10 +36,12 @@ export function buildCheckoutSource(
   expectedInvoiceId: unknown,
 ): CheckoutSource {
   try {
-    const invoiceId = assertExpectedInvoiceId(expectedInvoiceId);
+    const asked = assertExpectedInvoiceId(expectedInvoiceId);
+    const uri = assertCheckoutUrl(checkoutUrl);
+    const invoiceId = invoiceBoundTo(asked, uri);
 
     return {
-      uri: assertCheckoutUrl(checkoutUrl),
+      uri,
       returnUrl: assertReturnUrl(returnUrl),
       ...(invoiceId === undefined ? {} : { expectedInvoiceId: invoiceId }),
     };

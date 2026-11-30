@@ -1,9 +1,17 @@
 import * as WebBrowser from 'expo-web-browser';
 
 import { createDeferred } from '../core/deferred';
-import { cancelledResult, matchesReturnUrl, resolveReturn } from '../core/returnUrl';
+import {
+  cancelledResult,
+  invoiceBoundTo,
+  matchesReturnUrl,
+  resolveReturn,
+  returnLinkAnswers,
+} from '../core/returnUrl';
 import type { ReturnResolution } from '../core/returnUrl';
+import { CheckoutResultCode, CheckoutStatus } from '../types';
 import type { CheckoutRequest, CheckoutResult } from '../types';
+import type { DeepLinkWatcher } from './deepLink';
 import { watchForReturnUrl } from './deepLink';
 
 /**
@@ -34,6 +42,19 @@ async function closeBrowser(): Promise<void> {
   await ignoreFailure(() => WebBrowser.dismissBrowser?.());
 }
 
+/**
+ * The result for a sheet that closed with no answer after it had passed over a link.
+ *
+ * On Android any link to the app brings it to the front, and that reads exactly like the
+ * payer closing the sheet. The payer may still be paying in the browser behind the app, so
+ * the close is one nobody can confirm, never a cancel.
+ */
+const CLOSED_UNCONFIRMED: CheckoutResult = {
+  status: CheckoutStatus.NotPaid,
+  code: CheckoutResultCode.OutcomeUnknown,
+  message: 'The payer closed the checkout.',
+};
+
 /** Resolves once `promise` settles or the grace period runs out, whichever is first. */
 function withGrace(promise: Promise<CheckoutResult>): Promise<CheckoutResult | undefined> {
   return new Promise((resolve) => {
@@ -54,15 +75,31 @@ function withGrace(promise: Promise<CheckoutResult>): Promise<CheckoutResult | u
  */
 export async function runBrowserCheckout(request: CheckoutRequest): Promise<CheckoutResult> {
   const { checkoutUrl, options } = request;
+  const bound = invoiceBoundTo(options.expectedInvoiceId, checkoutUrl);
   const resolution: ReturnResolution = {
-    ...(options.expectedInvoiceId === undefined
-      ? {}
-      : { expectedInvoiceId: options.expectedInvoiceId }),
+    ...(bound === undefined ? {} : { expectedInvoiceId: bound }),
   };
   const deferred = createDeferred<CheckoutResult>();
-  const watcher = watchForReturnUrl(options.returnUrl, (url) => {
+  let watcher: DeepLinkWatcher | undefined;
+  let passedOver = false;
+
+  /*
+   * A watcher answers once, so one that has passed a link over is replaced rather than
+   * reused: this checkout is still waiting for its own link, and the next one may be it.
+   */
+  const onLink = (url: string): void => {
+    if (!returnLinkAnswers(url, bound)) {
+      passedOver = true;
+      watcher?.stop();
+      watcher = watchForReturnUrl(options.returnUrl, onLink);
+
+      return;
+    }
+
     deferred.resolve(resolveReturn(url, resolution));
-  });
+  };
+
+  watcher = watchForReturnUrl(options.returnUrl, onLink);
 
   try {
     const session = await WebBrowser.openAuthSessionAsync(checkoutUrl, options.returnUrl);
@@ -72,7 +109,11 @@ export async function runBrowserCheckout(request: CheckoutRequest): Promise<Chec
       typeof session.url === 'string' &&
       matchesReturnUrl(session.url, options.returnUrl)
     ) {
-      deferred.resolve(resolveReturn(session.url, resolution));
+      if (returnLinkAnswers(session.url, bound)) {
+        deferred.resolve(resolveReturn(session.url, resolution));
+      } else {
+        passedOver = true;
+      }
     }
 
     if (deferred.settled()) {
@@ -81,9 +122,12 @@ export async function runBrowserCheckout(request: CheckoutRequest): Promise<Chec
 
     const late = await withGrace(deferred.promise);
 
-    return late ?? cancelledResult('The payer closed the checkout.');
+    return (
+      late ??
+      (passedOver ? { ...CLOSED_UNCONFIRMED } : cancelledResult('The payer closed the checkout.'))
+    );
   } finally {
-    watcher.stop();
+    watcher?.stop();
     await closeBrowser();
   }
 }

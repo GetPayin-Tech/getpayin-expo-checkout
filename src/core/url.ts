@@ -56,6 +56,24 @@ export function parseUrl(raw: string): ParsedUrl | undefined {
   return { scheme, authority: authority.toLowerCase(), path: normalizePath(path), query };
 }
 
+/**
+ * Where `raw` points, for a log line: its scheme and host, and nothing after them.
+ *
+ * A checkout link is signed and can carry the payer's details, and a bank's link its own
+ * one-time values, so a log names where a link went and never what it carried.
+ */
+export function linkForLog(raw: string): string {
+  const parsed = parseUrl(raw);
+
+  if (parsed === undefined) {
+    return 'a link with no scheme';
+  }
+
+  const host = parsed.authority.split('@').pop() ?? '';
+
+  return host === '' ? `${parsed.scheme}:` : `${parsed.scheme}://${host}`;
+}
+
 /** True when both URLs address the same scheme, host and path, whatever their query. */
 export function isSameTarget(a: string, b: string): boolean {
   const left = parseUrl(a);
