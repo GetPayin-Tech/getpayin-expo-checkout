@@ -59,7 +59,12 @@ function addressAndPath(url: string): string {
     return url;
   }
 
-  return `https://${parsed.authority}${normalPath(parsed.path)}`;
+  const host = parsed.authority.split('@').pop() ?? '';
+  const origin = `https://${host.replace(/:443$/, '')}`;
+  const afterScheme = url.trim().split('#')[0]?.split('?')[0]?.slice('https://'.length) ?? '';
+  const slash = afterScheme.indexOf('/');
+
+  return `${origin}${normalPath(slash === -1 ? '' : afterScheme.slice(slash))}`;
 }
 
 /**
@@ -68,7 +73,7 @@ function addressAndPath(url: string): string {
  * The page builds its half with `URL`, which reports no path as `/`, and a host given with
  * a trailing slash doubles the one in front of `sdk`. Either way the two halves of the
  * same address would not match, and the payer would get a page that quietly shows no
- * wallet.
+ * wallet. A closing slash the address really has is kept, because `URL` keeps it too.
  */
 function normalPath(path: string): string {
   return path === '' ? '/' : path.replace(/\/{2,}/g, '/');

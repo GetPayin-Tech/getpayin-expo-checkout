@@ -29,37 +29,65 @@ true;`;
 /** The field the host's own start answer carries, which no page event has. */
 const START_ANSWER_KEY = 'paylinkHostStarted';
 
+/** What one start answer said, and who said it. */
+export interface StartAnswer {
+  /** Whether the address served a page with the card page's script on it. */
+  readonly started: boolean;
+
+  /** The key the answer was posted with, which only this page was handed. */
+  readonly pageKey?: string;
+}
+
 /**
  * The start command, wrapped so the page answers whether it had the card page's script.
  *
  * Flutter reads that answer from the script's own value. A React Native web view runs a
  * script and reports nothing back, so the answer is posted on the same channel the page's
  * events arrive on and read by {@link readStartAnswer}. An address that served some other
- * page — an error page, a tunnel's interstitial — answers `false`, and a page that did not
- * load is not one the payer can be left in front of.
+ * page — an error page, a development tunnel's own page — answers `false`, and a page that
+ * did not load is not one the payer can be left in front of.
+ *
+ * It carries the key the page was handed, for the same reason every page event does: the
+ * channel is shared with every frame the page holds, and an answer anything else could
+ * post is one anything else could use to fail a page that is live and correct.
+ *
+ * A start that throws is an answer too. Without the catch the command would leave before
+ * posting anything, and the box would wait for a page that is never coming.
  */
-export function startAnswerCommand(startCommand: string): string {
-  const started = JSON.stringify(START_ANSWER_KEY);
+export function startAnswerCommand(
+  startCommand: string,
+  options: { readonly pageKey?: string; readonly channel?: string } = {},
+): string {
+  const name = JSON.stringify(options.channel ?? FIELDS_CHANNEL_NAME);
+  const key = JSON.stringify(options.pageKey ?? null);
 
   return `(function () {
-  var started = ${startCommand}
-  var channel = window[${JSON.stringify(FIELDS_CHANNEL_NAME)}];
+  var started = false;
+
+  try {
+    started = ${startCommand}
+  } catch (cause) {
+    started = false;
+  }
+
+  var channel = window[${name}];
 
   if (channel && typeof channel.postMessage === 'function') {
-    var answer = {};
-    answer[${started}] = !!started;
-    channel.postMessage(JSON.stringify(answer));
+    channel.postMessage(JSON.stringify({
+      ${JSON.stringify(START_ANSWER_KEY)}: !!started,
+      pageKey: ${key}
+    }));
   }
 })();
 true;`;
 }
 
 /**
- * Whether `raw` is the host's own start answer, and what it said.
+ * The host's own start answer in `raw`, or `undefined` for everything else.
  *
- * `undefined` for everything else, which is every message the page itself sends.
+ * Everything else is every message the page itself sends, which the box reads as an event.
  */
-export function readStartAnswer(raw: string): boolean | undefined {
+export function readStartAnswer(raw: string): StartAnswer | undefined {
   try {
     const parsed: unknown = JSON.parse(raw);
 
@@ -67,9 +95,15 @@ export function readStartAnswer(raw: string): boolean | undefined {
       return undefined;
     }
 
-    const answer = (parsed as Record<string, unknown>)[START_ANSWER_KEY];
+    const fields = parsed as Record<string, unknown>;
+    const started = fields[START_ANSWER_KEY];
+    const pageKey = fields['pageKey'];
 
-    return typeof answer === 'boolean' ? answer : undefined;
+    if (typeof started !== 'boolean') {
+      return undefined;
+    }
+
+    return { started, ...(typeof pageKey === 'string' ? { pageKey } : {}) };
   } catch {
     return undefined;
   }

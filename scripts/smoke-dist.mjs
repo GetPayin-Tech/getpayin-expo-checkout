@@ -76,6 +76,9 @@ const EXPORTS = [
   'settlePaidClaim',
   'buildFieldsPageHtml',
   'CardFieldsController',
+  'fieldsChannelShim',
+  'paylinkSdkUrl',
+  'walletPageUrl',
 ];
 
 const failures = [];

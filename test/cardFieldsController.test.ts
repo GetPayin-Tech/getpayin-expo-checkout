@@ -19,7 +19,7 @@ const PAGE_KEY = 'k1';
 
 /** A box over a page that records what it was told, with the codes fixed for the test. */
 function buildBox(overrides: Partial<CardFieldsOptions> = {}) {
-  const run = vi.fn();
+  const run = vi.fn((_script: string) => true);
   const onPayment = vi.fn();
   const onFailure = vi.fn();
   const onEvent = vi.fn();
@@ -85,8 +85,27 @@ describe('starting the page', () => {
     expect(run).toHaveBeenCalledTimes(2);
   });
 
+  /* A web view that has gone swallows the script, and the box must not sit waiting. */
+  it('fails the box when the port says it reached no page', () => {
+    const onFailure = vi.fn();
+    const box = new CardFieldsController(
+      {
+        session: SESSION,
+        pageUrl: PAGE_URL,
+        pageKey: PAGE_KEY,
+        newAttempt: () => 'a1',
+        onFailure,
+      },
+      { run: () => false },
+    );
+
+    box.pageFinished();
+
+    expect(onFailure.mock.calls[0]?.[0]).toMatchObject({ failure: FieldsFailure.Unknown });
+  });
+
   it('fails the box when the page cannot be reached at all', () => {
-    const run = vi.fn(() => {
+    const run = vi.fn((_script: string): boolean => {
       throw new Error('web view is gone');
     });
     const onFailure = vi.fn();
@@ -104,7 +123,7 @@ describe('starting the page', () => {
   it('fails the box when the address served a page without the card page’s script', () => {
     const { box, onFailure } = buildBox();
 
-    box.receive(JSON.stringify({ paylinkHostStarted: false }));
+    box.receive(JSON.stringify({ paylinkHostStarted: false, pageKey: PAGE_KEY }));
 
     expect(onFailure.mock.calls[0]?.[0]).toMatchObject({ failure: FieldsFailure.Unknown });
   });
@@ -112,9 +131,23 @@ describe('starting the page', () => {
   it('says nothing when the page did have it', () => {
     const { box, onFailure } = buildBox();
 
-    box.receive(JSON.stringify({ paylinkHostStarted: true }));
+    box.receive(JSON.stringify({ paylinkHostStarted: true, pageKey: PAGE_KEY }));
 
     expect(onFailure).not.toHaveBeenCalled();
+  });
+
+  /*
+   * The channel is shared with every frame the page holds, so an answer anything else
+   * could post is one anything else could use to fail a page that is live and correct.
+   */
+  it('refuses a start answer that does not carry this page’s key', () => {
+    const { box, onFailure, onRefused } = buildBox();
+
+    box.receive(JSON.stringify({ paylinkHostStarted: false }));
+    box.receive(JSON.stringify({ paylinkHostStarted: false, pageKey: 'another-key' }));
+
+    expect(onFailure).not.toHaveBeenCalled();
+    expect(onRefused).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -143,6 +176,30 @@ describe('the page it was given', () => {
     expect(onFailure).not.toHaveBeenCalled();
     expect(onRefused.mock.calls[0]?.[0]).toContain('refused to let the card page go to');
     expect(onRefused.mock.calls[0]?.[0]).not.toContain('/page');
+  });
+
+  /*
+   * The reference never loads such a page. Here the page belongs to the component, so
+   * the box refuses to drive it: the client token is never put into it, and no charge is
+   * ever sent to it.
+   */
+  it('never starts or charges a page on the wrong origin', async () => {
+    const run = vi.fn((_script: string) => true);
+    const box = new CardFieldsController(
+      {
+        session: SESSION,
+        pageUrl: 'https://elsewhere.example/fields.html',
+        pageKey: PAGE_KEY,
+        newAttempt: () => 'a1',
+      },
+      { run },
+    );
+
+    await Promise.resolve();
+    box.pageFinished();
+    box.pay();
+
+    expect(run).not.toHaveBeenCalled();
   });
 
   it('hands the payer over when a page on the wrong origin was given to start with', async () => {
@@ -386,7 +443,7 @@ describe('a box that is gone', () => {
   });
 
   it('does not mind a page that is already gone', () => {
-    const run = vi.fn(() => {
+    const run = vi.fn((_script: string): boolean => {
       throw new Error('web view is gone');
     });
     const box = new CardFieldsController(
@@ -433,13 +490,26 @@ describe('what the box is holding', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  /* A charge can answer after the sheet has closed, and the sheet is gone. */
-  it('fails nothing once it is gone', () => {
-    const { box, fill, onFailure } = buildBox();
+  /*
+   * A sheet told about a failure can close itself on the spot, and the box it closed must
+   * not then be reported to.
+   */
+  it('says nothing more to a sheet that closed it while being told', () => {
+    const run = vi.fn((_script: string) => true);
+    const onFailure = vi.fn();
+    const box: CardFieldsController = new CardFieldsController(
+      {
+        session: SESSION,
+        pageUrl: PAGE_URL,
+        pageKey: PAGE_KEY,
+        newAttempt: () => 'a1',
+        onEvent: () => box.dispose(),
+        onFailure,
+      },
+      { run },
+    );
 
-    fill();
-    box.dispose();
-    box.mayNavigateTo('https://elsewhere.example/page', true);
+    box.pageNotLoaded('The card page could not be loaded.');
 
     expect(onFailure).not.toHaveBeenCalled();
   });

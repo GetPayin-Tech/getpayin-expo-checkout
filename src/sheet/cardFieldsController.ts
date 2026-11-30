@@ -28,8 +28,14 @@ import type { PayLinkFieldsSession } from './fieldsSession';
  * page, no channel and no phone. The component behind it injects the script.
  */
 export interface CardPagePort {
-  /** Runs one script in the page. Nothing is expected back; the page answers by posting. */
-  readonly run: (script: string) => void;
+  /**
+   * Runs one script in the page, and says whether the page could be reached at all.
+   *
+   * The page answers what the script *did* by posting on the channel; this answers only
+   * whether there was a page to run it in. False, or a throw, is a web view that has gone:
+   * a charge that was never sent must fail the box rather than leave it waiting.
+   */
+  readonly run: (script: string) => boolean;
 }
 
 /** What one card box needs to know about the payment it is taking. */
@@ -98,7 +104,9 @@ export class CardFieldsController {
     this.options = options;
     this.page = page;
 
-    if (!sessionServesFrom(options.session, options.pageUrl)) {
+    this.refusesThePage = !sessionServesFrom(options.session, options.pageUrl);
+
+    if (this.refusesThePage) {
       /*
        * On a later turn, not this one: this runs while the caller is still building the
        * box, and a listener that reaches back for it would find half of one. Nothing can
@@ -113,6 +121,16 @@ export class CardFieldsController {
   private readonly options: CardFieldsOptions;
 
   private readonly page: CardPagePort;
+
+  /**
+   * True when the page this box was given is not served from the registered origin.
+   *
+   * Set as the box is built, before anything can be sent. The reference never loads such
+   * a page at all; here the page belongs to the component, so the box refuses to drive it
+   * instead: no start, no client token, no charge. A page on an origin the integration
+   * does not know is not one this payment may be taken on.
+   */
+  private readonly refusesThePage: boolean;
 
   private current: CardFieldsSnapshot = emptySnapshot();
 
@@ -165,7 +183,7 @@ export class CardFieldsController {
    * failed.
    */
   pay(billing?: BillingDetails): void {
-    if (!this.isComplete || this.isCharging || this.isAuthenticating) {
+    if (this.refusesThePage || !this.isComplete || this.isCharging || this.isAuthenticating) {
       return;
     }
 
@@ -194,7 +212,7 @@ export class CardFieldsController {
    * is already running ignores a second start.
    */
   pageFinished(): void {
-    if (this.disposed) {
+    if (this.disposed || this.refusesThePage) {
       return;
     }
 
@@ -220,6 +238,7 @@ export class CardFieldsController {
             ? {}
             : { securityCodeLabel: this.options.labels.securityCode }),
         }),
+        { pageKey: this.options.pageKey },
       ),
       'The card page could not be started.',
     );
@@ -305,10 +324,12 @@ export class CardFieldsController {
       return;
     }
 
-    const started = readStartAnswer(raw);
+    const answer = readStartAnswer(raw);
 
-    if (started !== undefined) {
-      if (!started) {
+    if (answer !== undefined) {
+      if (answer.pageKey !== this.options.pageKey) {
+        this.options.onRefused?.("refused a start answer that does not carry this page's key");
+      } else if (!answer.started) {
         this.pageNotLoaded('The card page address served a page without the card page script.');
       }
 
@@ -406,10 +427,18 @@ export class CardFieldsController {
 
   /** Runs a script in the page, failing the box when the page cannot be reached. */
   private runOrFail(script: string, message: string): void {
+    let reached: boolean;
+
     try {
-      this.page.run(script);
+      reached = this.page.run(script);
     } catch (cause) {
       this.pageUnreachable(String(cause), message);
+
+      return;
+    }
+
+    if (!reached) {
+      this.pageUnreachable('the page could not be reached', message);
     }
   }
 
@@ -513,10 +542,14 @@ export class CardFieldsController {
   /**
    * Hands a failure to the sheet and leaves the box in the state it leaves it in.
    *
-   * Both ways in — a failure the page reported, and one the box decided on its own — have
-   * already checked that the box is still there, so this does not check again.
+   * Checked again here, late: a sheet told about the failure through `onEvent` can close
+   * itself on the spot, and the box it closed must not then be reported to.
    */
   private fail(error: FieldsError): void {
+    if (this.disposed) {
+      return;
+    }
+
     this.apply(applyFieldsEvent(this.current, error));
     this.options.onFailure?.(error);
   }

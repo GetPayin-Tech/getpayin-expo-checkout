@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { fieldsChannelShim, readStartAnswer, startAnswerCommand } from '../src/sheet/fieldsChannel';
+import { startFieldsCommand } from '../src/sheet/fieldsProtocol';
 
 /** Runs a script the way a web view would, over a fake React Native bridge. */
 function inPage(script: string, host?: { postMessage: (raw: string) => void }): string[] {
@@ -57,13 +58,71 @@ describe('fieldsChannelShim', () => {
 });
 
 describe('startAnswerCommand', () => {
+  /*
+   * The wrapper is composed around the real start command, so a start command that stops
+   * being one expression is caught here rather than by every charge in the field.
+   */
+  it('wraps the command the box actually sends', () => {
+    const window: Record<string, unknown> = {};
+    const posted: string[] = [];
+
+    window['ReactNativeWebView'] = { postMessage: (raw: string) => posted.push(raw) };
+    window['__paylinkHost'] = { start: () => {} };
+
+    const script = `${fieldsChannelShim()}\n${startAnswerCommand(
+      startFieldsCommand({ clientToken: 'tok', style: {}, pageKey: 'k1' }),
+      { pageKey: 'k1' },
+    )}`;
+
+    new Function('window', script)(window);
+
+    expect(readStartAnswer(posted[0] as string)).toEqual({ started: true, pageKey: 'k1' });
+  });
+
+  /* Without the catch the command would leave before posting, and the box would wait. */
+  it('answers even when starting the fields throws', () => {
+    const window: Record<string, unknown> = {};
+    const posted: string[] = [];
+
+    window['ReactNativeWebView'] = { postMessage: (raw: string) => posted.push(raw) };
+    window['__paylinkHost'] = {
+      start: () => {
+        throw new Error('the SDK refused');
+      },
+    };
+
+    const script = `${fieldsChannelShim()}\n${startAnswerCommand(
+      startFieldsCommand({ clientToken: 'tok', style: {} }),
+      { pageKey: 'k1' },
+    )}`;
+
+    new Function('window', script)(window);
+
+    expect(readStartAnswer(posted[0] as string)).toMatchObject({ started: false });
+  });
+
+  it('posts on whichever channel the page was built for', () => {
+    const window: Record<string, unknown> = {};
+    const posted: string[] = [];
+
+    window['ReactNativeWebView'] = { postMessage: (raw: string) => posted.push(raw) };
+
+    const script = `${fieldsChannelShim('Other')}\n${startAnswerCommand('false;', {
+      channel: 'Other',
+    })}`;
+
+    new Function('window', script)(window);
+
+    expect(posted).toHaveLength(1);
+  });
+
   /* A React Native web view reports nothing back, so the page says it on the channel. */
   it('posts that the page had the card page’s script', () => {
     const script = `${fieldsChannelShim()}\n${startAnswerCommand('!!(window.__paylinkHost && true);')}`;
     const posted = inPage(script, { postMessage: () => {} });
 
     expect(posted).toHaveLength(1);
-    expect(readStartAnswer(posted[0] as string)).toBe(false);
+    expect(readStartAnswer(posted[0] as string)).toMatchObject({ started: false });
   });
 
   it('posts that it did when the page is the card page', () => {
@@ -79,7 +138,7 @@ describe('startAnswerCommand', () => {
 
     new Function('window', script)(window);
 
-    expect(readStartAnswer(posted[0] as string)).toBe(true);
+    expect(readStartAnswer(posted[0] as string)).toMatchObject({ started: true });
   });
 });
 
@@ -89,5 +148,6 @@ describe('readStartAnswer', () => {
     expect(readStartAnswer('not json')).toBeUndefined();
     expect(readStartAnswer('[true]')).toBeUndefined();
     expect(readStartAnswer('{"paylinkHostStarted":"yes"}')).toBeUndefined();
+    expect(readStartAnswer('{"paylinkHostStarted":false}')).toEqual({ started: false });
   });
 });

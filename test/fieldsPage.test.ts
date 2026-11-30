@@ -115,3 +115,39 @@ describe('walletPageUrl', () => {
     ).toBe('https://shop.example.com/paylink-fields.html#t=tok');
   });
 });
+
+describe('an SDK address the page would read differently', () => {
+  /*
+   * The page builds its half with `URL`, as origin + pathname. An address written any
+   * other way would never match its own half, and the payer would get a page that
+   * quietly shows no wallet.
+   */
+  it('drops a default port, as the page does', () => {
+    const html = buildFieldsPageHtml({
+      sdkUrl: 'https://pay.getpayin.com:443/sdk/paylink-fields-v1.js',
+    });
+
+    expect(html).toContain(`var KNOWN_SDKS = ["${SDK_URL}"];`);
+  });
+
+  /* The page compares what `URL` calls the origin, which carries nothing in front of it. */
+  it('drops anything in front of the host when comparing', () => {
+    const html = buildFieldsPageHtml({
+      sdkUrl: 'https://user:secret@pay.getpayin.com/sdk/paylink-fields-v1.js',
+    });
+
+    expect(html).toContain(`var KNOWN_SDKS = ["${SDK_URL}"];`);
+  });
+
+  it('keeps a closing slash the address really has', () => {
+    const html = buildFieldsPageHtml({ sdkUrl: 'https://pay.getpayin.com/sdk/' });
+
+    expect(html).toContain('var KNOWN_SDKS = ["https://pay.getpayin.com/sdk/"];');
+  });
+
+  it('reads an address with no path at all as the root', () => {
+    const html = buildFieldsPageHtml({ sdkUrl: 'https://pay.getpayin.com' });
+
+    expect(html).toContain('var KNOWN_SDKS = ["https://pay.getpayin.com/"];');
+  });
+});
