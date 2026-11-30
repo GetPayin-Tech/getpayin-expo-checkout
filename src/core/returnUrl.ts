@@ -345,13 +345,28 @@ function bindToInvoice(
 }
 
 /**
+ * The rules every claim that an invoice was paid has to survive.
+ *
+ * Two sources make such a claim: the return link a hosted checkout comes back with, and
+ * the payment message the card fields post. They are read differently — one is a URL, the
+ * other is JSON — but what the claim has to survive is the same, so both end here: only
+ * `PAID` is paid, and a paid claim for another invoice is refused.
+ */
+export function settlePaidClaim(
+  claim: CheckoutResult,
+  expectedInvoiceId?: string | number,
+): CheckoutResult {
+  return bindToInvoice(bindToInvoiceStatus(claim), expectedInvoiceId);
+}
+
+/**
  * Turns a return link into a result, bound to the checkout it was opened for.
  *
  * Both presentations go through this, so the in-app screen and the browser sheet cannot
  * drift apart on what a given link means.
  */
 export function resolveReturn(url: string, options: ReturnResolution): CheckoutResult {
-  return bindToInvoice(readCheckoutResult(url), options.expectedInvoiceId);
+  return settlePaidClaim(readCheckoutResult(url), options.expectedInvoiceId);
 }
 
 /** The result for a payer who closed the checkout without finishing. */

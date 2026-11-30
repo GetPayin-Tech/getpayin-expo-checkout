@@ -66,6 +66,19 @@ const EXPORTS = [
   'CheckoutResult',
   'CheckoutResultCode',
   'OpenCheckoutOptions',
+  'PayLinkFieldsSession',
+  'FieldsEvent',
+  'parseFieldsEvent',
+  'resultFromPayment',
+  'applyFieldsEvent',
+  'SavedCard',
+  'formatAmount',
+  'settlePaidClaim',
+  'buildFieldsPageHtml',
+  'CardFieldsController',
+  'fieldsChannelShim',
+  'paylinkSdkUrl',
+  'walletPageUrl',
 ];
 
 const failures = [];

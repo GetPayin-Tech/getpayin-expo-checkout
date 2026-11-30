@@ -10,6 +10,73 @@ export type { NativeIntentEvent } from './nativeIntent';
 
 export { CheckoutResultCode, CheckoutStatus } from './types';
 
+export {
+  FieldsFailure,
+  fieldsFailureFromCode,
+  fieldsSessionFromInit,
+  hasSessionExpired,
+  isFatalFieldsFailure,
+  sendsPayerToHostedCheckout,
+  sessionServesFrom,
+  wasOpenedToKeepTheCard,
+} from './sheet/fieldsSession';
+export type { FieldsFailureName, PayLinkFieldsSession } from './sheet/fieldsSession';
+export {
+  describeFieldsEvent,
+  destroyCommand,
+  parseFieldsEvent,
+  payCommand,
+  resultFromPayment,
+  startFieldsCommand,
+} from './sheet/fieldsProtocol';
+export type {
+  FieldsAuthenticating,
+  FieldsCharging,
+  FieldsChanged,
+  FieldsConsentHeight,
+  FieldsError,
+  FieldsEvent,
+  FieldsPayment,
+  FieldsReady,
+  FieldsWalletError,
+  FieldsWalletReady,
+  StartFieldsOptions,
+} from './sheet/fieldsProtocol';
+export {
+  applyFieldsEvent,
+  emptySnapshot,
+  hasConsent,
+  isSnapshotComplete,
+  withMessage,
+} from './sheet/cardFieldsSnapshot';
+export type { CardFieldsSnapshot } from './sheet/cardFieldsSnapshot';
+export { billingToWire, isBillingComplete } from './sheet/billingDetails';
+export type { BillingDetails, BillingWire } from './sheet/billingDetails';
+export {
+  CardBrand,
+  PaymentWallet,
+  cardBrandFromName,
+  cardBrandLabel,
+  hasCardExpired,
+  walletForPlatform,
+} from './sheet/savedCard';
+export type { CardBrandName, PaymentWalletName, SavedCard } from './sheet/savedCard';
+export { formatAmount } from './sheet/amount';
+export {
+  FIELDS_CHANNEL_NAME,
+  WALLET_CHALLENGE_ENDED_FRAGMENT,
+  WALLET_CHALLENGE_FRAGMENT,
+  WALLET_CHARGING_FRAGMENT,
+  WALLET_UNAVAILABLE_FRAGMENT,
+  buildFieldsPageHtml,
+  paylinkSdkUrl,
+  walletPageUrl,
+} from './sheet/fieldsPage';
+export type { FieldsPageOptions, WalletPageOptions } from './sheet/fieldsPage';
+export { fieldsChannelShim } from './sheet/fieldsChannel';
+export { CardFieldsController } from './sheet/cardFieldsController';
+export type { CardFieldsOptions, CardPagePort } from './sheet/cardFieldsController';
+
 export type {
   CheckoutOptions,
   CheckoutPresentation,
@@ -31,6 +98,7 @@ export {
   GetPayInSessionBusyError,
 } from './errors';
 
+export { settlePaidClaim } from './core/returnUrl';
 export {
   invoiceBoundTo,
   invoiceIdInCheckoutUrl,
