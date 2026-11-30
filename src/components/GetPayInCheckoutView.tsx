@@ -13,8 +13,20 @@ import type { CheckoutSource } from '../webview/checkoutSource';
 import { openExternalLink } from '../webview/externalLink';
 import { createNavigationHandler } from '../webview/navigationHandler';
 import type { NavigationRequest } from '../webview/navigationHandler';
+import { isInterruptedLoad, isPageHttpFailure } from '../webview/loadFailure';
 import { buildCheckoutWebViewProps } from '../webview/platformProps';
 import { toNavigationRequest } from '../webview/topFrame';
+
+/**
+ * The two failure events, as the web view reports them.
+ *
+ * `react-native-webview` does not re-export its event types from the package root, and
+ * only two fields decide anything here: the code a stopped load carries, and the address
+ * an HTTP error was for.
+ */
+type LoadErrorEvent = { readonly nativeEvent: { readonly code?: number } };
+
+type HttpErrorEvent = { readonly nativeEvent: { readonly url?: string } };
 
 const LOAD_FAILED = 'The checkout could not be loaded. Check the connection and try again.';
 const LINK_FAILED =
@@ -200,16 +212,68 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
     [session, ownSchemes, handToPhone],
   );
 
+  /** True until the page has finished loading once, which an HTTP error is read against. */
+  const loaded = useRef(false);
+
   const handleLoadEnd = useCallback(() => {
     setLoading(false);
+    loaded.current = true;
     latest.current.onPageLoaded?.();
   }, []);
 
-  const handleError = useCallback(() => {
+  /** Shows the payer the page could not be loaded, and says the page has stopped loading. */
+  const reportLoadFailure = useCallback(() => {
     setLoading(false);
+    loaded.current = true;
     latest.current.onPageLoaded?.();
     latest.current.onLoadError?.(fallbackText(latest.current.loadErrorMessage, LOAD_FAILED));
   }, []);
+
+  /**
+   * A resource error, which is the page failing only when it is the page's own.
+   *
+   * A sub-frame that fails — an analytics beacon on the issuer's 3-D Secure page — does
+   * not take a working checkout down with it, and a load the web view stopped because
+   * another replaced it is not a failure at all: one bank redirect does that to another
+   * during a challenge, and reading it as a failure would put an error over a payment that
+   * is still going.
+   */
+  const handleError = useCallback(
+    (event: LoadErrorEvent) => {
+      if (isInterruptedLoad(event.nativeEvent.code)) {
+        return;
+      }
+
+      reportLoadFailure();
+    },
+    [reportLoadFailure],
+  );
+
+  /**
+   * An HTTP error, which is reported for every request the page makes.
+   *
+   * The status of some third-party script must not blank out a checkout that loaded, so
+   * only an error carrying the page's own address — or, where the platform names none,
+   * one that arrives before the page has ever finished — is the page refusing to load.
+   */
+  const handleHttpError = useCallback(
+    (event: HttpErrorEvent) => {
+      const failedUrl = event.nativeEvent.url;
+
+      if (
+        !isPageHttpFailure({
+          ...(failedUrl === undefined ? {} : { failedUrl }),
+          pageUrl: session.uri,
+          beforeFirstPage: !loaded.current,
+        })
+      ) {
+        return;
+      }
+
+      reportLoadFailure();
+    },
+    [reportLoadFailure, session.uri],
+  );
 
   return (
     <View style={styles.container}>
@@ -219,7 +283,7 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
         onShouldStartLoadWithRequest={handleNavigation}
         onLoadEnd={handleLoadEnd}
         onError={handleError}
-        onHttpError={handleError}
+        onHttpError={handleHttpError}
         style={styles.webView}
       />
       {loading ? (

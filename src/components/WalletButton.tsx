@@ -8,11 +8,17 @@ import { walletPageUrl } from '../sheet/fieldsPage';
 import type { PayLinkFieldsSession } from '../sheet/fieldsSession';
 import type { PaymentWalletName } from '../sheet/savedCard';
 import { WalletSurfaceController } from '../sheet/walletSurfaceController';
+import { isInterruptedLoad, isPageHttpFailure } from '../webview/loadFailure';
 import { buildCheckoutWebViewProps } from '../webview/platformProps';
 import { toNavigationRequest } from '../webview/topFrame';
 
 /** The argument `onShouldStartLoadWithRequest` is called with. */
 type ShouldStartLoadRequest = WebViewNavigation & { readonly isTopFrame?: boolean };
+
+/** The two failure events, as the web view reports them. */
+type LoadErrorEvent = { readonly nativeEvent: { readonly code?: number } };
+
+type HttpErrorEvent = { readonly nativeEvent: { readonly url?: string } };
 
 /** What the wallet button is given. */
 export interface WalletButtonProps {
@@ -72,6 +78,9 @@ export interface WalletButtonProps {
 export function WalletButton(props: WalletButtonProps): React.JSX.Element {
   const { height, pageHeaders, session, pageUrl, wallet, returnUrl, expectedInvoiceId } = props;
   const surface = useRef<WalletSurfaceController>(null);
+
+  /** True once the page has finished loading, which an HTTP error is read against. */
+  const loaded = useRef(false);
 
   /* Everything the controller reads when it is called, rather than when it is built. */
   const latest = useRef(props);
@@ -134,9 +143,39 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
     [],
   );
 
-  const handleLoadEnd = useCallback(() => surface.current?.pageFinished(), []);
+  const handleLoadEnd = useCallback(() => {
+    loaded.current = true;
+    surface.current?.pageFinished();
+  }, []);
 
-  const handleError = useCallback(() => surface.current?.loadFailed(), []);
+  /** A load the web view stopped is not a wallet that cannot be shown. */
+  const handleError = useCallback((event: LoadErrorEvent) => {
+    if (isInterruptedLoad(event.nativeEvent.code)) {
+      return;
+    }
+
+    surface.current?.loadFailed();
+  }, []);
+
+  /** Only the page's own status says the wallet cannot be shown. */
+  const handleHttpError = useCallback(
+    (event: HttpErrorEvent) => {
+      const failedUrl = event.nativeEvent.url;
+
+      if (
+        !isPageHttpFailure({
+          ...(failedUrl === undefined ? {} : { failedUrl }),
+          pageUrl,
+          beforeFirstPage: !loaded.current,
+        })
+      ) {
+        return;
+      }
+
+      surface.current?.loadFailed();
+    },
+    [pageUrl],
+  );
 
   return (
     <View style={[styles.row, { height }]}>
@@ -147,7 +186,7 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
         onNavigationStateChange={handleUrlChange}
         onLoadEnd={handleLoadEnd}
         onError={handleError}
-        onHttpError={handleError}
+        onHttpError={handleHttpError}
         style={styles.page}
       />
     </View>
