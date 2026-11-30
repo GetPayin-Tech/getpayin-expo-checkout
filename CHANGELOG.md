@@ -8,6 +8,12 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
+- The payment sheet, `GetPayInPaymentSheet.show(configuration)`: a wallet row, the payer's
+  saved cards and a card form, presented through the provider that already hosts the hosted
+  checkout and sharing one guard with it, because a sheet and a checkout are two ways of
+  taking one payment. It holds still while anything is in flight — including a wallet the
+  payer opened, which it reads from a tap on the wallet row and the app going away — and
+  `successPause` says how long it tells the payer the payment went through before closing.
 - The payment sheet's core, with no component behind any of it: `fieldsSessionFromInit`
   and `PayLinkFieldsSession` for the `mode: "fields"` block `/init` answers with,
   `FieldsFailure` for every code PayLink's fields report, `parseFieldsEvent` and the

@@ -15,6 +15,9 @@ import { toNavigationRequest } from '../webview/topFrame';
 /** The argument `onShouldStartLoadWithRequest` is called with. */
 type ShouldStartLoadRequest = WebViewNavigation & { readonly isTopFrame?: boolean };
 
+/** A touch on the row, as React Native reports it. */
+type TouchEvent = { readonly nativeEvent: { readonly pageX: number; readonly pageY: number } };
+
 /** The two failure events, as the web view reports them. */
 type LoadErrorEvent = { readonly nativeEvent: { readonly code?: number } };
 
@@ -60,7 +63,20 @@ export interface WalletButtonProps {
 
   /** Called with whether the issuer's check is up on the wallet's own surface. */
   readonly onChallenge?: (showing: boolean) => void;
+
+  /**
+   * Called when the payer taps the button, which is the most this side can tell.
+   *
+   * The row is a web view: the tap that opens the wallet happens inside it, where nothing
+   * out here can see it. A pointer that goes down and comes up without travelling is the
+   * whole signal there is, and the sheet reads it together with the app going away — a
+   * payer who scrolls, or who takes a call, has not opened a wallet.
+   */
+  readonly onTapped?: () => void;
 }
+
+/** How far a pointer may travel and still count as a tap on the wallet button. */
+const TAP_SLOP = 18;
 
 /**
  * The wallet button, rendered by PayLink inside a web view that is **never scripted**.
@@ -177,8 +193,48 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
     [pageUrl],
   );
 
+  /* Where a touch went down, until it is lifted or cancelled. */
+  const touchFrom = useRef<{ readonly x: number; readonly y: number } | undefined>(undefined);
+
+  const handleTouchStart = useCallback((event: TouchEvent) => {
+    touchFrom.current = {
+      x: event.nativeEvent.pageX,
+      y: event.nativeEvent.pageY,
+    };
+  }, []);
+
+  const handleTouchEnd = useCallback((event: TouchEvent) => {
+    const from = touchFrom.current;
+
+    touchFrom.current = undefined;
+
+    if (from === undefined) {
+      return;
+    }
+
+    const travelled = Math.hypot(
+      event.nativeEvent.pageX - from.x,
+      event.nativeEvent.pageY - from.y,
+    );
+
+    if (travelled > TAP_SLOP) {
+      return;
+    }
+
+    latest.current.onTapped?.();
+  }, []);
+
+  const handleTouchCancel = useCallback(() => {
+    touchFrom.current = undefined;
+  }, []);
+
   return (
-    <View style={[styles.row, { height }]}>
+    <View
+      style={[styles.row, { height }]}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchCancel}
+    >
       <WebView
         {...platformProps}
         source={{ uri, ...(pageHeaders === undefined ? {} : { headers: pageHeaders }) }}

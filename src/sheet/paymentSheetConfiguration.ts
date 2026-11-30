@@ -73,6 +73,14 @@ export interface PaymentSheetConfiguration {
   /** Extra schemes the wallet surface should refuse, on top of the app's own. */
   readonly ownSchemes?: readonly string[];
 
+  /**
+   * How long the sheet says the payment went through before it closes.
+   *
+   * A sheet that vanishes the instant the gateway answers leaves the payer wondering
+   * whether it did. Set it to zero to close as soon as the answer arrives.
+   */
+  readonly successPause?: number;
+
   /** How the sheet is drawn. */
   readonly style?: PaymentSheetStyle;
 

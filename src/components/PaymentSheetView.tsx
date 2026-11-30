@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Platform,
   Pressable,
   ScrollView,
@@ -41,7 +42,28 @@ import { WalletButton } from './WalletButton';
 import type { PaymentSheetConfiguration } from '../sheet/paymentSheetConfiguration';
 
 /** Which screen of the sheet the payer is on. */
-type Screen = 'methods' | 'newCard';
+type Screen = 'methods' | 'newCard' | 'done';
+
+/**
+ * How long a tap on the wallet button counts as the payer reaching for the wallet.
+ *
+ * The app going away is read together with it: a payer who pulls down a notification,
+ * takes a call or switches apps to copy a card number has not opened a wallet.
+ */
+const WALLET_TOUCH_WINDOW = 10_000;
+
+/**
+ * How long the sheet holds still after the payer comes back from a wallet.
+ *
+ * A wallet's charge starts a few seconds after its own sheet closes, and the page cannot
+ * see that sheet at all. A payer who came back without paying is let go after this, so
+ * they are not stranded; a wallet slower than this can still charge, which is why a saved
+ * card stays off for the rest of the sheet.
+ */
+const WALLET_GRACE = 15_000;
+
+/** How long the sheet says the payment went through before it closes. */
+const DEFAULT_SUCCESS_PAUSE = 1_200;
 
 /** Everything the sheet knows that the card box does not. */
 type SheetFlags = Omit<PaymentSheetState, 'card'>;
@@ -90,6 +112,24 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
 
   const box = useRef<CardFieldsController>(null);
   const finished = useRef(false);
+
+  /** A failure kept while another payment was in flight, for once that one has ended. */
+  const heldFailure = useRef<FieldsError | undefined>(undefined);
+
+  /** True while a tap on the wallet button is recent enough to mean the wallet opened. */
+  const walletTouched = useRef(false);
+  const touchWindow = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const walletRelease = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(
+    () => () => {
+      clearTimeout(touchWindow.current);
+      clearTimeout(walletRelease.current);
+      clearTimeout(closing.current);
+    },
+    [],
+  );
   const latest = useRef({ onComplete, onHandOver });
 
   useEffect(() => {
@@ -108,15 +148,70 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
     latest.current.onComplete(result);
   }, []);
 
+  /**
+   * Shows the payer the payment went through, then closes.
+   *
+   * A sheet that vanishes the instant the gateway answers leaves them wondering whether
+   * it did. The answer is already in hand, so nothing here can change it.
+   */
+  const settleAfterSaying = useCallback(
+    (result: CheckoutResult, pause: number) => {
+      if (finished.current) {
+        return;
+      }
+
+      setScreen('done');
+      closing.current = setTimeout(() => settle(result), pause);
+    },
+    [settle],
+  );
+
+  /**
+   * Acts on a card-box failure kept while another payment was in flight.
+   *
+   * Only now that that payment has ended without paying: the box was not what the payer
+   * was paying with, and a handover offered mid-charge would free the sheet.
+   */
+  const takeHeldFailure = useCallback(() => {
+    const held = heldFailure.current;
+
+    heldFailure.current = undefined;
+
+    if (held === undefined || finished.current) {
+      return;
+    }
+
+    latest.current.onHandOver?.(held);
+    settle({
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.CheckoutUnavailable,
+      message: held.message ?? words.unavailable,
+    });
+  }, [settle, words.unavailable]);
+
   const act = useCallback(
     (verdict: ReturnType<typeof verdictForResult>, onRetry: (message: string) => void): void => {
       switch (verdict.act) {
-        case 'settle':
+        case 'settle': {
+          const pause = config.successPause ?? DEFAULT_SUCCESS_PAUSE;
+
+          if (verdict.result.status === CheckoutStatus.Paid && pause > 0) {
+            settleAfterSaying(verdict.result, pause);
+
+            return;
+          }
+
           settle(verdict.result);
 
           return;
+        }
         case 'retry':
           onRetry(verdict.message);
+          takeHeldFailure();
+
+          return;
+        case 'hold':
+          heldFailure.current = verdict.error;
 
           return;
         case 'handOver':
@@ -132,8 +227,21 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
           return;
       }
     },
-    [settle, words.unavailable],
+    [config.successPause, settle, settleAfterSaying, takeHeldFailure, words.unavailable],
   );
+
+  /**
+   * Notes that the payer tapped the wallet button, for a while.
+   *
+   * The tap and the app going away are read together: either alone says nothing.
+   */
+  const onWalletTapped = useCallback(() => {
+    walletTouched.current = true;
+    clearTimeout(touchWindow.current);
+    touchWindow.current = setTimeout(() => {
+      walletTouched.current = false;
+    }, WALLET_TOUCH_WINDOW);
+  }, []);
 
   const onPayment = useCallback(
     (payment: FieldsPayment) => {
@@ -202,6 +310,66 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
   );
 
   const wallet = walletShown(state, Platform.OS, config.wallets ?? []);
+
+  /**
+   * Holds the sheet while the payer is in the wallet's own sheet, and for a while after.
+   *
+   * Any state but active counts as leaving, as it does for the browser checkout: Android
+   * pauses the app behind Google Pay, iOS makes it inactive behind Apple Pay. It counts as
+   * the wallet only on the screen that shows one, and only right after a touch on its
+   * button, so a payer who pulls down a notification or takes a call is held by nothing
+   * and can still cancel.
+   *
+   * Coming back starts the grace period rather than ending the hold, because a wallet's
+   * charge goes out a few seconds after its own sheet closes.
+   */
+  useEffect(() => {
+    const watch = AppState.addEventListener('change', (next) => {
+      if (finished.current) {
+        return;
+      }
+
+      if (next !== 'active') {
+        if (
+          screen !== 'methods' ||
+          wallet === undefined ||
+          flags.walletCharging ||
+          !walletTouched.current
+        ) {
+          return;
+        }
+
+        clearTimeout(walletRelease.current);
+        setError(undefined);
+        setFlags((was) => ({ ...was, walletOpen: true, walletUnanswered: true }));
+
+        return;
+      }
+
+      if (!flags.walletOpen) {
+        return;
+      }
+
+      clearTimeout(walletRelease.current);
+      walletRelease.current = setTimeout(() => {
+        /*
+         * The payer is back and nothing was charged, so the sheet is theirs again —
+         * unless a charge nobody was holding for came in while they were away. That one
+         * can still go through, and anything started now would be a second payment.
+         */
+        setFlags((was) => {
+          if (was.walletStray) {
+            settle(unconfirmedResult(config.strings));
+          }
+
+          return { ...was, walletOpen: false };
+        });
+      }, WALLET_GRACE);
+    });
+
+    return () => watch.remove();
+  }, [screen, wallet, flags.walletCharging, flags.walletOpen, config.strings, settle]);
+
   const canPay = canPayByCard(state, {
     ...(config.keepTheCard === undefined ? {} : { keepTheCard: config.keepTheCard }),
     billingIsComplete:
@@ -228,6 +396,12 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
         </Pressable>
       </View>
 
+      {screen === 'done' ? (
+        <View style={styles.done}>
+          <Text style={[styles.doneText, { color: look.text }]}>{words.paymentComplete}</Text>
+        </View>
+      ) : null}
+
       <ScrollView keyboardShouldPersistTaps="handled">
         {screen === 'methods' ? (
           <View style={styles.rows}>
@@ -252,6 +426,7 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
                 onChargingAfterLeaving={() => setFlags((was) => ({ ...was, walletStray: true }))}
                 onUnavailable={() => setFlags((was) => ({ ...was, walletUnavailable: true }))}
                 onChallenge={(showing) => setFlags((was) => ({ ...was, walletChallenge: showing }))}
+                onTapped={onWalletTapped}
               />
             )}
 
@@ -383,6 +558,8 @@ function cardBoxHeight(
 
 const styles = StyleSheet.create({
   close: { fontSize: 16 },
+  done: { alignItems: 'center', paddingBottom: 32, paddingTop: 8 },
+  doneText: { fontSize: 17, fontWeight: '600' },
   header: {
     alignItems: 'center',
     flexDirection: 'row',
