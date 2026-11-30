@@ -62,6 +62,20 @@ export {
 } from './sheet/savedCard';
 export type { CardBrandName, PaymentWalletName, SavedCard } from './sheet/savedCard';
 export { formatAmount } from './sheet/amount';
+export {
+  FIELDS_CHANNEL_NAME,
+  WALLET_CHALLENGE_ENDED_FRAGMENT,
+  WALLET_CHALLENGE_FRAGMENT,
+  WALLET_CHARGING_FRAGMENT,
+  WALLET_UNAVAILABLE_FRAGMENT,
+  buildFieldsPageHtml,
+  paylinkSdkUrl,
+  walletPageUrl,
+} from './sheet/fieldsPage';
+export type { FieldsPageOptions, WalletPageOptions } from './sheet/fieldsPage';
+export { fieldsChannelShim } from './sheet/fieldsChannel';
+export { CardFieldsController } from './sheet/cardFieldsController';
+export type { CardFieldsOptions, CardPagePort } from './sheet/cardFieldsController';
 
 export type {
   CheckoutOptions,

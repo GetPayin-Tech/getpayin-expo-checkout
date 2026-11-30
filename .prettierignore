@@ -2,3 +2,7 @@ dist
 coverage
 node_modules
 package-lock.json
+
+# The page merchants host, which must stay byte-identical to what buildFieldsPageHtml
+# writes: a pinning test compares the two, and both packages ship the same bytes.
+docs/paylink-fields.html

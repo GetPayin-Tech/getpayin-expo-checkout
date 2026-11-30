@@ -74,6 +74,8 @@ const EXPORTS = [
   'SavedCard',
   'formatAmount',
   'settlePaidClaim',
+  'buildFieldsPageHtml',
+  'CardFieldsController',
 ];
 
 const failures = [];
