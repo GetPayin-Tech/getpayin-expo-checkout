@@ -186,6 +186,7 @@ const CheckoutResultCode = {
   WrongInvoice: 'wrong_invoice',
   UnexpectedInvoiceStatus: 'unexpected_invoice_status',
   OutcomeUnknown: 'outcome_unknown',
+  CheckoutUnavailable: 'checkout_unavailable',
 } as const;
 ```
 
@@ -199,6 +200,7 @@ on, and the key to look a message of your own up by.
 | `wrong_invoice`             | The link named an invoice other than the one the checkout was opened for.                                   |
 | `unexpected_invoice_status` | The link reported `paid` with an `invoice_status` other than `PAID`.                                        |
 | `outcome_unknown`           | The payer was somewhere a payment could be completed and the answer never came back.                        |
+| `checkout_unavailable`      | The checkout could not be shown at all, so the payer never got to pay. Nothing was charged.                 |
 
 A genuine decline carries no code at all, which is how it is told apart from a link that
 could not be read. The payer may well have paid in all three cases, so none of them is a

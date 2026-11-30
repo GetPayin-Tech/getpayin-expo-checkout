@@ -91,6 +91,20 @@ export { defaultSheetStyle, sheetStyle, styleCssVariables } from './sheet/sheetS
 export type { PaymentSheetStyle } from './sheet/sheetStyle';
 export { CardFieldsController } from './sheet/cardFieldsController';
 export type { CardFieldsOptions, CardPagePort } from './sheet/cardFieldsController';
+export {
+  anotherPaymentIsOut,
+  canPayByCard,
+  chargeIsOut,
+  emptySheetState,
+  isSettling,
+  resultOfLeaving,
+  savedCardWouldBeSecond,
+  unconfirmedResult,
+  verdictForFailure,
+  verdictForResult,
+  walletShown,
+} from './sheet/paymentSheetState';
+export type { PaymentSheetState, SheetVerdict } from './sheet/paymentSheetState';
 export { WalletSurfaceController } from './sheet/walletSurfaceController';
 export type { WalletSurfaceOptions } from './sheet/walletSurfaceController';
 
