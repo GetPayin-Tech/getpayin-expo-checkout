@@ -4,7 +4,7 @@ import { cardSaveFromCheckout } from './cardSave';
 import type { CardSaveResult } from './cardSave';
 import { resolvePresentation } from './core/presentation';
 import { invoiceBoundTo } from './core/returnUrl';
-import { SessionGuard } from './core/sessionGuard';
+import { checkoutGuard } from './core/sessionGuard';
 import { assertCheckoutUrl, assertExpectedInvoiceId, assertReturnUrl } from './core/validate';
 import { GetPayInProviderMissingError } from './errors';
 import { runBrowserCheckout } from './sessions/browserSession';
@@ -15,8 +15,6 @@ import type {
   CheckoutResult,
   OpenCheckoutOptions,
 } from './types';
-
-const guard = new SessionGuard();
 
 /** Hands the request to the mounted provider. */
 async function runInAppCheckout(request: CheckoutRequest): Promise<CheckoutResult> {
@@ -62,7 +60,7 @@ export const GetPayInCheckout = {
 
     const presentation = GetPayInCheckout.presentationFor(options);
 
-    return guard.run(() =>
+    return checkoutGuard.run(() =>
       presentation === 'in-app' ? runInAppCheckout(request) : runBrowserCheckout(request),
     );
   },
@@ -112,6 +110,6 @@ export const GetPayInCheckout = {
 
   /** True while a checkout is open. */
   get busy(): boolean {
-    return guard.busy;
+    return checkoutGuard.busy;
   },
 };

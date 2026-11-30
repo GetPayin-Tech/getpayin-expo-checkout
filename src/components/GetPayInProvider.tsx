@@ -15,11 +15,19 @@ import {
   initialWindowMetrics,
 } from 'react-native-safe-area-context';
 
+import { createDeferred } from '../core/deferred';
 import { fallbackText } from '../core/text';
-import { registerPresenter, unregisterPresenter } from '../sessions/registry';
+import {
+  registerPresenter,
+  registerSheetPresenter,
+  unregisterPresenter,
+  unregisterSheetPresenter,
+} from '../sessions/registry';
 import { createSessionHost } from '../sessions/sessionHost';
-import type { CheckoutRequest, GetPayInProviderProps } from '../types';
+import type { PaymentSheetConfiguration } from '../sheet/paymentSheetConfiguration';
+import type { CheckoutRequest, CheckoutResult, GetPayInProviderProps } from '../types';
 import { GetPayInCheckoutView } from './GetPayInCheckoutView';
+import { PaymentSheetView } from './PaymentSheetView';
 
 const DEFAULT_TITLE = 'Secure checkout';
 const DEFAULT_CLOSE_LABEL = 'Close';
@@ -32,6 +40,9 @@ const DEFAULT_CLOSE_ACCESSIBILITY_LABEL = 'Close checkout';
  * in landscape keeps the full width it was designed for.
  */
 const SAFE_AREA_EDGES = ['top', 'bottom'] as const;
+
+/** The sheet sits at the bottom, so only that edge needs keeping clear. */
+const SHEET_EDGES = ['bottom'] as const;
 
 /**
  * Hosts the in-app checkout screen.
@@ -62,6 +73,41 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
       host.dispose();
     };
   }, [host]);
+
+  /** The payment sheet this provider is showing, and what it answers to. */
+  const [sheet, setSheet] = useState<
+    | {
+        readonly configuration: PaymentSheetConfiguration;
+        readonly answer: (result: CheckoutResult) => void;
+      }
+    | undefined
+  >(undefined);
+
+  const present = useCallback(
+    async (configuration: PaymentSheetConfiguration): Promise<CheckoutResult> => {
+      const pending = createDeferred<CheckoutResult>();
+
+      setSheet({ configuration, answer: pending.resolve });
+
+      return pending.promise;
+    },
+    [],
+  );
+
+  useEffect(() => {
+    registerSheetPresenter(present);
+
+    return () => unregisterSheetPresenter(present);
+  }, [present]);
+
+  /** Answers the sheet's caller once, and takes the sheet away. */
+  const closeSheet = useCallback((result: CheckoutResult) => {
+    setSheet((open) => {
+      open?.answer(result);
+
+      return undefined;
+    });
+  }, []);
 
   const cancel = useCallback(() => host.cancel(), [host]);
 
@@ -144,11 +190,51 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
           </SafeAreaView>
         </SafeAreaProvider>
       </Modal>
+
+      {/*
+       * The sheet is its own modal, over whatever the app is showing, so a payment can be
+       * taken without leaving the screen the payer was on. It cannot be dismissed by a
+       * drag or by Back: a charge the gateway already has must not be swiped away, and
+       * the sheet's own Close says what leaving means.
+       */}
+      <Modal
+        visible={sheet !== undefined}
+        animationType="slide"
+        transparent
+        onRequestClose={() => undefined}
+      >
+        <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+          <View style={styles.sheetBackdrop}>
+            <SafeAreaView edges={SHEET_EDGES} style={styles.sheetHolder}>
+              {sheet === undefined ? null : (
+                <PaymentSheetView
+                  configuration={sheet.configuration}
+                  onComplete={closeSheet}
+                  {...(sheet.configuration.onHandover === undefined
+                    ? {}
+                    : { onHandOver: sheet.configuration.onHandover })}
+                />
+              )}
+            </SafeAreaView>
+          </View>
+        </SafeAreaProvider>
+      </Modal>
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  sheetBackdrop: {
+    backgroundColor: '#00000066',
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  sheetHolder: {
+    backgroundColor: '#ffffff',
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    overflow: 'hidden',
+  },
   screen: {
     flex: 1,
     backgroundColor: '#ffffff',

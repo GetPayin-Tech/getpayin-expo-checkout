@@ -33,3 +33,12 @@ export class SessionGuard {
     }
   }
 }
+
+/**
+ * The one guard the hosted checkout and the payment sheet share.
+ *
+ * One covers both, because a second checkout opened over a live one would stack a web
+ * view under a dead one — and a sheet and a checkout are two ways of taking the same
+ * payment, not two payments.
+ */
+export const checkoutGuard = new SessionGuard();
