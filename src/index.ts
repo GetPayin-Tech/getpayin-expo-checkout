@@ -3,6 +3,16 @@ export { CardSaveStatus, cardSaveFromCheckout, isCardSaved, readCardSave } from 
 export type { CardSaveResult, CardSaveStatusName } from './cardSave';
 
 export { GetPayInProvider } from './components/GetPayInProvider';
+export { GetPayInPaymentSheet } from './paymentSheet';
+export type { PaymentSheetConfiguration } from './sheet/paymentSheetConfiguration';
+export { PaymentSheetView } from './components/PaymentSheetView';
+export type { PaymentSheetViewProps } from './components/PaymentSheetView';
+export { CardBox } from './components/CardBox';
+export type { CardBoxProps } from './components/CardBox';
+export { WalletButton } from './components/WalletButton';
+export type { WalletButtonProps } from './components/WalletButton';
+export { BillingFormView } from './components/BillingFormView';
+export type { BillingFormViewProps } from './components/BillingFormView';
 export { GetPayInCheckoutView } from './components/GetPayInCheckoutView';
 
 export { createPaymentReturnRedirect } from './nativeIntent';

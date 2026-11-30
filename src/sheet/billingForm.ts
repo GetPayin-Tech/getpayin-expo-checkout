@@ -1,5 +1,6 @@
 import { billingRegionsOf } from './billingRegions';
 import type { BillingRegion } from './billingRegions';
+import { isBillingComplete } from './billingDetails';
 import type { BillingDetails } from './billingDetails';
 import type { PaymentSheetStrings } from './sheetStrings';
 import { sheetStrings } from './sheetStrings';
@@ -58,6 +59,16 @@ export function billingDetailsFor(fields: BillingFields, name: string | undefine
     ...(fields.address === undefined ? {} : { address: fields.address }),
     ...(fields.postalCode === undefined ? {} : { postalCode: fields.postalCode }),
   };
+}
+
+/**
+ * True once the address the payer has typed is one worth charging against.
+ *
+ * Asked with the name from the card box, because the gateway drops an address that does
+ * not carry one and the name is one of the card's own rows.
+ */
+export function isBillingCompleteFor(fields: BillingFields, name: string | undefined): boolean {
+  return isBillingComplete(billingDetailsFor(fields, name));
 }
 
 /** One row of the billing form, as the form draws it. */

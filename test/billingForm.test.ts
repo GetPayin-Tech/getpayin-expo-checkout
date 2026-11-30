@@ -5,6 +5,7 @@ import {
   billingFormRows,
   emptyBillingFields,
   hasRegion,
+  isBillingCompleteFor,
 } from '../src/sheet/billingForm';
 import { defaultBillingCountries } from '../src/sheet/billingCountries';
 import { billingRegionsOf } from '../src/sheet/billingRegions';
@@ -119,5 +120,20 @@ describe('billingFormRows', () => {
     const rows = billingFormRows({ country: 'EG' }, { city: 'Ville' });
 
     expect(rows.find((row) => row.field === 'city')?.label).toBe('Ville');
+  });
+});
+
+describe('isBillingCompleteFor', () => {
+  /*
+   * The gateway drops an address that does not carry a name, and the name is one of the
+   * card's own rows, so the two halves are judged together.
+   */
+  it('needs the street the payer typed and the name the card box collected', () => {
+    const typed = { country: 'EG', address: '1 Main St' };
+
+    expect(isBillingCompleteFor(typed, 'Ada Lovelace')).toBe(true);
+    expect(isBillingCompleteFor(typed, 'Ada')).toBe(false);
+    expect(isBillingCompleteFor(typed, undefined)).toBe(false);
+    expect(isBillingCompleteFor({ country: 'EG' }, 'Ada Lovelace')).toBe(false);
   });
 });
