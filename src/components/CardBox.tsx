@@ -11,11 +11,22 @@ import { styleCssVariables } from '../sheet/sheetStyle';
 import type { PaymentSheetStyle } from '../sheet/sheetStyle';
 import { sheetStrings } from '../sheet/sheetStrings';
 import type { PaymentSheetStrings } from '../sheet/sheetStrings';
+import { isInterruptedLoad, isPageHttpFailure } from '../webview/loadFailure';
 import { buildCheckoutWebViewProps } from '../webview/platformProps';
 import { toNavigationRequest } from '../webview/topFrame';
 
 /** The argument `onShouldStartLoadWithRequest` is called with. */
 type ShouldStartLoadRequest = WebViewNavigation & { readonly isTopFrame?: boolean };
+
+/**
+ * The two failure events, as the web view reports them.
+ *
+ * Only two fields decide anything: the code a stopped load carries, and the address an
+ * HTTP error was for.
+ */
+type LoadErrorEvent = { readonly nativeEvent: { readonly code?: number } };
+
+type HttpErrorEvent = { readonly nativeEvent: { readonly url?: string } };
 
 /** What the card page can be asked to do, which the library's own types do not expose. */
 interface CardPageHandle {
@@ -80,6 +91,9 @@ export function CardBox(props: CardBoxProps): React.JSX.Element {
   const { session, pageUrl, collectsBilling, keepsTheCard } = props;
   const { pageHeaders, sheetStyle, strings, height, onChange, onReady, ...options } = props;
   const view = useRef<CardPageHandle>(null);
+
+  /** True once the page has finished loading, which an HTTP error is read against. */
+  const loaded = useRef(false);
   const box = useRef<CardFieldsController>(null);
   const [pageKey] = useState(newCode);
 
@@ -161,11 +175,50 @@ export function CardBox(props: CardBoxProps): React.JSX.Element {
 
   const handleLoadStart = useCallback(() => box.current?.pageLoading(), []);
 
-  const handleLoadEnd = useCallback(() => box.current?.pageFinished(), []);
+  const handleLoadEnd = useCallback(() => {
+    loaded.current = true;
+    box.current?.pageFinished();
+  }, []);
 
-  const handleError = useCallback(
-    () => box.current?.pageNotLoaded('The card page could not be loaded.'),
-    [],
+  /**
+   * A resource error, which is the box failing only when the page itself failed.
+   *
+   * A load the web view stopped because another replaced it is not a failure: the SDK
+   * frames the issuer's 3-D Secure step here, and one of its redirects replacing another
+   * would otherwise read as the card page going away mid-payment.
+   */
+  const handleError = useCallback((event: LoadErrorEvent) => {
+    if (isInterruptedLoad(event.nativeEvent.code)) {
+      return;
+    }
+
+    box.current?.pageNotLoaded('The card page could not be loaded.');
+  }, []);
+
+  /**
+   * An HTTP error, which the page makes one of for every request it sends.
+   *
+   * Only one carrying the page's own address — or, where the platform names none, one
+   * before the page has ever finished — is the page refusing to load. The gateway's own
+   * frames answer for themselves.
+   */
+  const handleHttpError = useCallback(
+    (event: HttpErrorEvent) => {
+      const failedUrl = event.nativeEvent.url;
+
+      if (
+        !isPageHttpFailure({
+          ...(failedUrl === undefined ? {} : { failedUrl }),
+          pageUrl,
+          beforeFirstPage: !loaded.current,
+        })
+      ) {
+        return;
+      }
+
+      box.current?.pageNotLoaded('The card page could not be loaded.');
+    },
+    [pageUrl],
   );
 
   return (
@@ -183,7 +236,7 @@ export function CardBox(props: CardBoxProps): React.JSX.Element {
         onLoadStart={handleLoadStart}
         onLoadEnd={handleLoadEnd}
         onError={handleError}
-        onHttpError={handleError}
+        onHttpError={handleHttpError}
         style={styles.page}
       />
     </View>

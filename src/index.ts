@@ -154,6 +154,8 @@ export type { ReturnResolution } from './core/returnUrl';
 export { resolvePresentation } from './core/presentation';
 export { classifyNavigation } from './core/navigation';
 export type { NavigationContext, NavigationDecision } from './core/navigation';
+export { isInterruptedLoad, isPageHttpFailure } from './webview/loadFailure';
+export type { PageHttpFailure } from './webview/loadFailure';
 export { buildCheckoutWebViewProps } from './webview/platformProps';
 export type { CheckoutWebViewPlatformProps } from './webview/platformProps';
 export { createNavigationHandler } from './webview/navigationHandler';
