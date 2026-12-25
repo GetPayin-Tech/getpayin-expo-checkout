@@ -18,7 +18,13 @@ const SESSION: PayLinkFieldsSession = {
 
 const PAGE_KEY = 'k1';
 
-/** A box over a page that records what it was told, with the codes fixed for the test. */
+/**
+ * A box over a page that records what it was told, with the codes fixed for the test.
+ *
+ * Its `post` writes a message as the current page does: `ready` states the page's version
+ * and a payment says whether the bank answered. A test that wants a page that does not says
+ * so with `undefined`, which JSON leaves out.
+ */
 function buildBox(overrides: Partial<CardFieldsOptions> = {}) {
   const run = vi.fn((_script: string) => true);
   const onPayment = vi.fn();
@@ -48,13 +54,7 @@ function buildBox(overrides: Partial<CardFieldsOptions> = {}) {
     { run },
   );
 
-  /**
-   * One message from the page, carrying this page's key unless `null` says otherwise.
-   *
-   * The page states its version on `ready` and whether the bank answered on every payment,
-   * so those are filled in as the current page writes them. A test that wants a page that
-   * does not says so with `undefined`, which JSON leaves out.
-   */
+  /** One message from the page, carrying this page's key unless `null` says otherwise. */
   const post = (message: Record<string, unknown>, key: string | null = PAGE_KEY): void => {
     const written =
       message['type'] === 'ready'
