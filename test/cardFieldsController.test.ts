@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { emptySnapshot } from '../src/sheet/cardFieldsSnapshot';
 import { CardFieldsController } from '../src/sheet/cardFieldsController';
 import type { CardFieldsOptions } from '../src/sheet/cardFieldsController';
 import { FIELDS_PAGE_VERSION } from '../src/sheet/fieldsPage';
 import { FieldsFailure } from '../src/sheet/fieldsSession';
+import { CheckoutResultCode, CheckoutStatus } from '../src/types';
+import { emptySheetState, verdictForFailure } from '../src/sheet/paymentSheetState';
 import type { PayLinkFieldsSession } from '../src/sheet/fieldsSession';
 
 const PAGE_URL = 'https://shop.example.com/paylink-fields.html';
@@ -583,6 +586,38 @@ describe('a page that does not speak this package’s protocol', () => {
     expect(onPayment).not.toHaveBeenCalled();
     expect(onFailure.mock.calls[0]?.[0]).toMatchObject({ failure: FieldsFailure.PageOutdated });
     expect(box.chargeStarted).toBe(true);
+  });
+
+  /**
+   * The sheet reads the box's state from its last render, and the box fails in the same
+   * tick it marks the charge, so the verdict has to come from the failure itself.
+   */
+  it('settles the sheet as unconfirmed even when it still holds the state from before the charge', () => {
+    let drawn = emptySnapshot();
+    let latest = drawn;
+    let verdict: ReturnType<typeof verdictForFailure> | undefined;
+    const { box, fill, post } = buildBox({
+      onChange: (next) => {
+        latest = next;
+      },
+      onFailure: (failure) => {
+        verdict = verdictForFailure(emptySheetState(drawn), failure);
+      },
+    });
+
+    fill();
+    drawn = latest;
+    box.pay();
+    drawn = latest;
+    const drawnAtPay = drawn;
+    post({ type: 'payment', success: false, attempt: 'a1', pending: undefined });
+
+    expect(drawnAtPay.chargeStarted).toBe(false);
+    expect(latest.chargeStarted).toBe(true);
+    expect(verdict).toMatchObject({
+      act: 'settle',
+      result: { status: CheckoutStatus.NotPaid, code: CheckoutResultCode.OutcomeUnknown },
+    });
   });
 
   it('passes an answer that says the bank did not hold it, so false is not absent', () => {

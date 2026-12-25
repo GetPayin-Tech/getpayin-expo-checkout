@@ -148,6 +148,14 @@ export interface FieldsError {
 
   /** The code of the charge this failure came during, as the page sent it back. */
   readonly attempt?: string;
+
+  /**
+   * Set by the box, never by the page: the charge this failure ended had already been sent.
+   *
+   * It lets the sheet settle the failure as unconfirmed without waiting for a render to show
+   * it the box's state.
+   */
+  readonly chargeSent?: boolean;
 }
 
 /**

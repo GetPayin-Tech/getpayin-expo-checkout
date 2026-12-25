@@ -265,10 +265,11 @@ export type SheetVerdict =
 /**
  * What a failure the card box reported means for this payment.
  *
- * After the charge left, or after a wallet charge nobody was holding for, nobody knows
- * whether this payer paid, so the sheet settles unconfirmed. Before that, a failure about
- * this attempt is shown for another try, and one that means the fields cannot run hands
- * the payer to the hosted checkout.
+ * After the charge left (the state says so, or the failure itself says the box had sent it),
+ * or after a wallet charge nobody was holding for, nobody knows whether this payer paid, so
+ * the sheet settles unconfirmed. Before that, a failure about this attempt is shown for
+ * another try, and one that means the fields cannot run hands the payer to the hosted
+ * checkout.
  *
  * While another payment is in flight, the box is not what the payer is paying with. A
  * failure that means it cannot run waits for that payment's answer, and any other is left
@@ -311,7 +312,7 @@ export function verdictForFailure(
     return { act: 'settle', result: stop };
   }
 
-  if (chargeIsOut(state) || state.walletStray) {
+  if (chargeIsOut(state) || error.chargeSent === true || state.walletStray) {
     return { act: 'settle', result: unconfirmedResult(options.strings) };
   }
 

@@ -505,7 +505,7 @@ export class CardFieldsController {
    * A page that posts its key but states no version, or a lower one, on `ready` is caught
    * the same way, before the box is ready: it predates a message this package relies on.
    */
-  private reportOutdatedPage(): void {
+  private reportOutdatedPage(chargeSent = false): void {
     if (this.outdatedReported) {
       return;
     }
@@ -515,6 +515,7 @@ export class CardFieldsController {
       type: 'error',
       failure: FieldsFailure.PageOutdated,
       message: OUTDATED_PAGE_MESSAGE,
+      ...(chargeSent ? { chargeSent: true } : {}),
     });
   }
 
@@ -524,11 +525,12 @@ export class CardFieldsController {
    *
    * Such an answer reads as a decline when the payment may still go through, so it is not
    * passed on as one. The charge was sent, so the box marks it as started first, and the
-   * sheet settles the failure as unconfirmed rather than as nothing charged.
+   * failure itself says so: the sheet settles it as unconfirmed rather than as nothing
+   * charged, whether or not it has drawn the box's new state yet.
    */
   private reportUnreadableAnswer(): void {
     this.apply({ ...this.current, chargeStarted: true });
-    this.reportOutdatedPage();
+    this.reportOutdatedPage(true);
   }
 
   private refuse(event: FieldsEvent, why: string): void {
