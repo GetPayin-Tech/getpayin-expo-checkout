@@ -230,7 +230,7 @@ describe('an address with nothing to say', () => {
 
 describe('a link to another app', () => {
   /*
-   * The wallet's page is PayLink's, and a bank app step belongs to the card box's own
+   * The wallet's page is GetPayIn's, and a bank app step belongs to the card box's own
    * check, not here: the surface opens nothing and says so where a developer can read it.
    */
   it('is refused rather than opened, and said in a log', () => {
@@ -242,5 +242,63 @@ describe('a link to another app', () => {
     expect(surface.mayNavigateTo('bankapp://pay/9f2', true)).toBe(false);
     expect(log.mock.calls[0]?.[0]).toContain('refused a link to bankapp:');
     expect(log.mock.calls[0]?.[0]).not.toContain('9f2');
+  });
+});
+
+/**
+ * The marks are written on the wallet page's own address, so they count only when that
+ * address is on the origin the integration registered. A page on another origin can write
+ * any fragment it likes, and it must not be able to end, hold or free this payment.
+ */
+describe('a mark on an address from another origin', () => {
+  const ELSEWHERE = 'https://elsewhere.example.net/page.html';
+
+  it.each([
+    ['its charge being out', 'paylink-charging'],
+    ['its charge being held', 'paylink-pending'],
+    ['the wallet being unavailable', 'paylink-wallet-unavailable'],
+    ['the issuer’s check being up', 'paylink-challenge'],
+    ['the issuer’s check being gone', 'paylink-challenge-ended'],
+  ])('is not read as %s', (_name, mark) => {
+    const onPending = vi.fn();
+    const { surface, onCharging, onChargingAfterLeaving, onUnavailable, onChallenge } =
+      buildSurface({ onPending });
+
+    surface.noticeUrl(`${ELSEWHERE}#${mark}`);
+    surface.stop();
+    surface.noticeUrl(`${ELSEWHERE}#${mark}`);
+
+    expect(onCharging).not.toHaveBeenCalled();
+    expect(onChargingAfterLeaving).not.toHaveBeenCalled();
+    expect(onPending).not.toHaveBeenCalled();
+    expect(onUnavailable).not.toHaveBeenCalled();
+    expect(onChallenge).not.toHaveBeenCalled();
+  });
+
+  it('is not read off GetPayIn’s own page either, which is not the wallet page', () => {
+    const { surface, onCharging } = buildSurface();
+
+    surface.noticeUrl('https://pay.getpayin.com/checkout/abc#paylink-charging');
+
+    expect(onCharging).not.toHaveBeenCalled();
+  });
+
+  it('is not read when the navigation that carries it is the one being judged', () => {
+    const { surface, onCharging, onUnavailable } = buildSurface();
+
+    surface.pageFinished();
+    surface.mayNavigateTo(`${ELSEWHERE}#paylink-charging`, true);
+
+    expect(onCharging).not.toHaveBeenCalled();
+    expect(onUnavailable).not.toHaveBeenCalled();
+  });
+
+  it('does not stop the registered origin’s own mark from being read after it', () => {
+    const { surface, onCharging } = buildSurface();
+
+    surface.noticeUrl(`${ELSEWHERE}#paylink-charging`);
+    surface.noticeUrl(`${PAGE}#paylink-charging`);
+
+    expect(onCharging).toHaveBeenCalledTimes(1);
   });
 });

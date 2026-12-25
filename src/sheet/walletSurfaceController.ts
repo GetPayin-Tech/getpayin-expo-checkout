@@ -172,13 +172,22 @@ export class WalletSurfaceController {
    * fragment a page sets on itself differently: iOS asks the navigation delegate, Android
    * only reports the new address.
    *
+   * A mark is read only off the origin the integration registered, which is where the
+   * wallet page is served from. A page on any other origin, a page the surface was sent to
+   * included, can write any fragment it likes on its own address, so it cannot say that a
+   * charge is out or held for this payment.
+   *
    * A charge's mark is passed on after the surface has left too, to the host's other
    * callback: the page may have marked its charge just before it was emptied, and that
    * charge is out. The other marks are passed on only while the surface is on screen and
    * no charge has been marked.
    */
   noticeUrl(url: string | undefined): void {
-    const fragment = url === undefined ? undefined : (url.split('#')[1] ?? '');
+    if (url === undefined || !sessionServesFrom(this.options.session, url)) {
+      return;
+    }
+
+    const fragment = url.split('#')[1] ?? '';
 
     if (fragment === WALLET_UNAVAILABLE_FRAGMENT) {
       this.unavailable();
