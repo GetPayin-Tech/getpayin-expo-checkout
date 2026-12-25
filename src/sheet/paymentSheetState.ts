@@ -412,6 +412,10 @@ export function resolveHeldFailure(
  * they would be another payment in flight, and a failure that ends the payment would wait
  * for an answer that is never coming. A wallet the payer opened that never answered still
  * counts: it can charge later, so the payment is reported as unconfirmed.
+ *
+ * `card_acceptance_paused` is the exception: the server refuses before any charge is made,
+ * so the wallet's charge mark and the wait for its answer are over with it, and the sheet
+ * ends as paused.
  */
 export function verdictForWalletFailure(
   state: PaymentSheetState,
@@ -421,7 +425,18 @@ export function verdictForWalletFailure(
     readonly fallBackToHostedCheckout?: boolean;
   } = {},
 ): SheetVerdict {
-  return verdictForFailure({ ...state, walletOpen: false, walletChallenge: false }, error, options);
+  const refusedBeforeCharging = error.failure === FieldsFailure.CardAcceptancePaused;
+
+  return verdictForFailure(
+    {
+      ...state,
+      walletOpen: false,
+      walletChallenge: false,
+      ...(refusedBeforeCharging ? { walletCharging: false, walletUnanswered: false } : {}),
+    },
+    error,
+    options,
+  );
 }
 
 /**

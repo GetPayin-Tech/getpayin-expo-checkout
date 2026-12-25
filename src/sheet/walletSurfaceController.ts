@@ -79,7 +79,8 @@ export interface WalletSurfaceOptions {
    *
    * Nothing was charged, and the hosted checkout is paused too. End the sheet with
    * `card_acceptance_paused` rather than leave the button up for a charge that is refused.
-   * Never called after the page marked its charge.
+   * Called after the page marked its charge too: the refusal comes before any charge is
+   * made, so a paused answer still means nothing was charged.
    */
   readonly onPaused?: () => void;
 
@@ -373,9 +374,14 @@ export class WalletSurfaceController {
     }
   }
 
-  /** Tells the host card payments are paused, once, while the surface is up and nothing was charged. */
+  /**
+   * Tells the host card payments are paused, once, while the surface is up.
+   *
+   * Also after the page marked its charge: a paused merchant's payment is refused
+   * before any charge is made, so the mark came ahead of a charge that was refused. Marks are read only from the registered origin.
+   */
   private paused(): void {
-    if (this.stopped || this.chargingNoticed || this.pausedNoticed) {
+    if (this.stopped || this.pausedNoticed) {
       return;
     }
 

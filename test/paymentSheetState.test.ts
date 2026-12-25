@@ -315,6 +315,15 @@ describe('card payments paused, reported by the wallet’s surface', () => {
     ).toMatchObject({ act: 'settle', result: { code: CheckoutResultCode.CardAcceptancePaused } });
   });
 
+  it('ends the sheet as paused after the wallet’s charge mark, which the refusal came before', () => {
+    expect(
+      verdictForWalletFailure(
+        sheet({ walletOpen: true, walletUnanswered: true, walletCharging: true }),
+        paused,
+      ),
+    ).toMatchObject({ act: 'settle', result: { code: CheckoutResultCode.CardAcceptancePaused } });
+  });
+
   it('is unconfirmed when a charge nobody was holding for may have gone through', () => {
     expect(verdictForWalletFailure(sheet({ walletStray: true }), paused)).toMatchObject({
       act: 'settle',

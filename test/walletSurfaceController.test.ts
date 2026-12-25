@@ -444,13 +444,13 @@ describe('the page marking card payments as paused', () => {
     expect(onPaused).toHaveBeenCalledTimes(1);
   });
 
-  it('says nothing once the charge is out, which was not refused', () => {
+  it('says so after the charge mark too, because the refusal comes before any charge', () => {
     const { surface, onPaused } = buildPaused();
 
     surface.noticeUrl(`${PAGE}#paylink-charging`);
     surface.noticeUrl(`${PAGE}#paylink-paused`);
 
-    expect(onPaused).not.toHaveBeenCalled();
+    expect(onPaused).toHaveBeenCalledTimes(1);
   });
 
   it('says nothing once the surface has gone', () => {
