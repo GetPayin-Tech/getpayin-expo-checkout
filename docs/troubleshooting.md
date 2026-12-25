@@ -80,16 +80,33 @@ To see which, turn the fallback off and read the failure instead of being handed
 
 ```ts
 fallBackToHostedCheckout: false,
-onHandover: (error) => console.log(error),
+```
+
+Then log the result the sheet ends with. With the fallback off nothing is handed over, so
+`onHandover` is never called; it logs only when the fallback is on.
+
+```ts
+const result = await GetPayInPaymentSheet.show({
+  session,
+  fieldsPageUrl,
+  returnUrl,
+  fallBackToHostedCheckout: false,
+});
+
+console.log(result);
 ```
 
 Turn it back on before you ship. The fallback is what keeps a payer paying.
 
-## The sheet reports `page_outdated`
+## The sheet refuses the fields page as outdated
 
 The fields page you host is older than this package: it states no version, or a lower one
 than the package speaks, and the sheet refuses it before any charge rather than read a held
-payment as a decline. Copy `docs/paylink-fields.html` from the release your app depends on
+payment as a decline. There is no `page_outdated` result code. The app sees
+`checkout_unavailable`, with `onHandover(error).failure === 'page_outdated'` when
+`fallBackToHostedCheckout` is on (nothing is handed over when it is off), or
+`outcome_unknown` when a wallet the payer opened or a charge had already gone out. A
+payment message that does not say whether the bank answered is refused the same way. Copy `docs/paylink-fields.html` from the release your app depends on
 and host that file at `fieldsPageUrl`, then clear any cache in front of it. The card form
 and the wallet button are checked the same way.
 

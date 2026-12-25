@@ -235,7 +235,7 @@ reason to ask for payment again before the invoice has been checked on your serv
 ```ts
 interface SavedCardAuthentication {
   readonly requiresAuthentication: true;
-  readonly stepUpUrl: string; // a page of your server that shows the issuer's check
+  readonly stepUpUrl: string; // an `https:` page of your server that shows the issuer's check
   readonly invoiceId: string | number; // the invoice the charge made
   readonly returnState?: string;
 }
@@ -257,38 +257,38 @@ See [Saved cards](hosted-fields.md#saved-cards) for the flow, and
 
 All extend `GetPayInCheckoutError`.
 
-| Error                          | When                                                                                                                                                                                                 |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GetPayInConfigError`          | `checkoutUrl` is not an `http(s)` URL, `returnUrl` has no scheme, `expectedInvoiceId` is `null`, empty or not a safe integer, or `expectedReturnState` is not 1 to 128 letters, digits, `-` and `_`. |
-| `GetPayInProviderMissingError` | An in-app checkout with no `<GetPayInProvider>` mounted above it.                                                                                                                                    |
-| `GetPayInSessionBusyError`     | Another checkout is still open.                                                                                                                                                                      |
+| Error                          | When                                                                                                                                                                                                                                                                                         |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GetPayInConfigError`          | `checkoutUrl` is not an `http(s)` URL, `returnUrl` has no scheme, `expectedInvoiceId` is `null`, empty or not a safe integer, `expectedReturnState` is not 1 to 128 letters, digits, `-` and `_`, or `expectedReturnState` is given to `saveCard`, `readCardSave` or `cardSaveFromCheckout`. |
+| `GetPayInProviderMissingError` | An in-app checkout with no `<GetPayInProvider>` mounted above it.                                                                                                                                                                                                                            |
+| `GetPayInSessionBusyError`     | Another checkout is still open.                                                                                                                                                                                                                                                              |
 
 ## Lower-level exports
 
 These are the package's own decision-making, exported because they are useful for tests
 and diagnostics. You do not need them for a normal integration.
 
-| Export                                                                     | What it does                                                                                                 |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `readCheckoutResult(url)`                                                  | Turns GetPayIn's return link (`success`, `invoice_id`, `invoice_status`, `message`) into a `CheckoutResult`. |
-| `readReturnClaim(url)`                                                     | What the link says, before the rule that an invoice not paid in full is not an order to fulfil.              |
-| `resolveReturn(url, { expectedInvoiceId?, expectedReturnState? })`         | The same as `readCheckoutResult`, bound to an invoice and a return state. Both presentations use this.       |
-| `matchesReturnUrl(url, returnUrl)`                                         | True when `url` is the return link, whatever its query.                                                      |
-| `readReturnState(url)`                                                     | The `state` a return link carries, or nothing when it carries none the server could have sent.               |
-| `returnStateMatches(url, expectedReturnState?)`                            | Whether a link carries the `return_state` that was expected.                                                 |
-| `readReturnInvoiceId(url)`                                                 | The invoice a return link names, read even when the rest of the link cannot be.                              |
-| `returnLinkAnswers(url, expectedInvoiceId?, expectedReturnState?)`         | Whether a link can be the answer of a checkout bound to that invoice and return state.                       |
-| `invoiceIdInCheckoutUrl(url)`                                              | The invoice a hosted checkout or tokenization URL names.                                                     |
-| `invoiceBoundTo(expected, checkoutUrl)`                                    | The invoice a checkout is bound to: the one you named, or the one its own URL names.                         |
-| `readCardSave(url, expectedInvoiceId?, expectedReturnState?)`              | Reads a tokenization run's return link as a `CardSaveResult`.                                                |
-| `cardSaveFromCheckout(checkout, expectedInvoiceId?, expectedReturnState?)` | The same, from a `CheckoutResult` the package already produced.                                              |
-| `resolvePresentation({ platform, googlePayInApp?, override? })`            | The platform rule, as a pure function.                                                                       |
-| `classifyNavigation(url, context)`                                         | `'return' \| 'external' \| 'load' \| 'block'` for one navigation.                                            |
-| `createNavigationHandler(options)`                                         | The web view's navigation decision, for embedding the checkout yourself.                                     |
-| `hostAppSchemes()`                                                         | Every URL scheme the host app answers to, read from its Expo app config.                                     |
-| `schemesFromAppConfig(config)`                                             | The same rule over a config you hand it, for an app that holds its own.                                      |
-| `isTopFrameRequest(request, platform)`                                     | Whether the page itself asked for a navigation, with Android's missing `isTopFrame` read as yes.             |
-| `buildCheckoutWebViewProps(platform)`                                      | The web view settings the wallets need.                                                                      |
+| Export                                                             | What it does                                                                                                 |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `readCheckoutResult(url)`                                          | Turns GetPayIn's return link (`success`, `invoice_id`, `invoice_status`, `message`) into a `CheckoutResult`. |
+| `readReturnClaim(url)`                                             | What the link says, before the rule that an invoice not paid in full is not an order to fulfil.              |
+| `resolveReturn(url, { expectedInvoiceId?, expectedReturnState? })` | The same as `readCheckoutResult`, bound to an invoice and a return state. Both presentations use this.       |
+| `matchesReturnUrl(url, returnUrl)`                                 | True when `url` is the return link, whatever its query.                                                      |
+| `readReturnState(url)`                                             | The `state` a return link carries, or nothing when it carries none the server could have sent.               |
+| `returnStateMatches(url, expectedReturnState?)`                    | Whether a link carries the `return_state` that was expected.                                                 |
+| `readReturnInvoiceId(url)`                                         | The invoice a return link names, read even when the rest of the link cannot be.                              |
+| `returnLinkAnswers(url, expectedInvoiceId?, expectedReturnState?)` | Whether a link can be the answer of a checkout bound to that invoice and return state.                       |
+| `invoiceIdInCheckoutUrl(url)`                                      | The invoice a hosted checkout or tokenization URL names.                                                     |
+| `invoiceBoundTo(expected, checkoutUrl)`                            | The invoice a checkout is bound to: the one you named, or the one its own URL names.                         |
+| `readCardSave(url, expectedInvoiceId?)`                            | Reads a tokenization run's return link as a `CardSaveResult`.                                                |
+| `cardSaveFromCheckout(checkout, expectedInvoiceId?)`               | The same, from a `CheckoutResult` the package already produced.                                              |
+| `resolvePresentation({ platform, googlePayInApp?, override? })`    | The platform rule, as a pure function.                                                                       |
+| `classifyNavigation(url, context)`                                 | `'return' \| 'external' \| 'load' \| 'block'` for one navigation.                                            |
+| `createNavigationHandler(options)`                                 | The web view's navigation decision, for embedding the checkout yourself.                                     |
+| `hostAppSchemes()`                                                 | Every URL scheme the host app answers to, read from its Expo app config.                                     |
+| `schemesFromAppConfig(config)`                                     | The same rule over a config you hand it, for an app that holds its own.                                      |
+| `isTopFrameRequest(request, platform)`                             | Whether the page itself asked for a navigation, with Android's missing `isTopFrame` read as yes.             |
+| `buildCheckoutWebViewProps(platform)`                              | The web view settings the wallets need.                                                                      |
 
 ### Embedding the checkout in a web view of your own
 

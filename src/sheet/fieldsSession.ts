@@ -49,9 +49,14 @@ export const FieldsFailure = {
   /**
    * The card fields page you host is older than this package.
    *
-   * Not one of GetPayIn's codes: the box reports it when the page's first message carries no
-   * key, because such a page would charge the card and then post an answer the box has to
-   * refuse. It is caught before the payer can pay.
+   * Not one of GetPayIn's codes: this package reports it, in four cases. The page's first
+   * message carries no key, because such a page would charge the card and then post an
+   * answer the box has to refuse. The page states no version, or an older one, on `ready`.
+   * The wallet page has not written its version mark within 4 seconds. Or a charge was
+   * answered by a payment message without `pending`, which cannot say whether the bank
+   * answered: that one comes after the charge was sent, so the sheet settles it as
+   * `outcome_unknown` rather than handing the payer over. The other three are caught before
+   * the payer can pay.
    */
   PageOutdated: 'page_outdated',
 

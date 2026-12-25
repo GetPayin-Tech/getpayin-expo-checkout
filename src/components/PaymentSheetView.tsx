@@ -105,6 +105,9 @@ export interface PaymentSheetViewProps {
  * views because the gateway has to render the card fields and GetPayIn has to render the
  * wallet. What the sheet shows and what it reports are decided by `paymentSheetState`,
  * which holds every rule about what is in flight and what leaving means.
+ *
+ * `stateNow` holds the sheet's state as of the latest render, for a callback that outlives
+ * the render it was made in.
  */
 export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Element {
   const { configuration: config, onComplete, onHandOver } = props;
@@ -158,7 +161,6 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
     [config.strings, config.fallBackToHostedCheckout],
   );
 
-  /** The sheet's state as of the latest render, for a callback that outlives the one it was made in. */
   const stateNow = useRef(state);
 
   useEffect(() => {

@@ -246,14 +246,18 @@ stuck. That is `fallBackToHostedCheckout`, and it is on. Leave it on unless you 
 deliberately testing the failures:
 
 ```ts
-await GetPayInPaymentSheet.show({
+const result = await GetPayInPaymentSheet.show({
   session,
   fieldsPageUrl,
   returnUrl,
   fallBackToHostedCheckout: false, // the failures surface instead of being handled
-  onHandover: (error) => console.log('would have handed over:', error),
 });
+
+console.log('the sheet ended with:', result);
 ```
+
+Log the result. With the fallback off nothing is handed over, so `onHandover` is never
+called; it logs only when the fallback is on.
 
 ## Saved cards
 

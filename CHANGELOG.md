@@ -25,9 +25,13 @@ All notable changes to this package are documented here. The format follows
 - The fields page states its protocol version. The card page sends `pageVersion` on `ready`
   and on every payment says whether the bank answered (`pending`, `false` included), and
   the wallet page writes `paylink-page-2` on its own address as soon as it has its token.
-  A host that sees no version, or an older one, ends with `page_outdated` before any
-  charge, on the card form and on the wallet button, so a page copied from 0.2.0 is
-  refused instead of reading a held payment as a decline. Host the new
+  A host that sees no version, or an older one, refuses the page before any charge, on the
+  card form and on the wallet button, so a page copied from 0.2.0 is not trusted to read a
+  held payment as a decline. The app sees `checkout_unavailable`, with
+  `onHandover(error).failure === 'page_outdated'` when the fallback is on and nothing
+  handed over when it is off, or `outcome_unknown` when a wallet the payer opened or a
+  charge already went out. A payment message without `pending` is refused the same way,
+  and the sheet ends `outcome_unknown` because the charge was sent. Host the new
   `docs/paylink-fields.html`. `FIELDS_PAGE_VERSION` and `WALLET_PAGE_FRAGMENT_PREFIX` are
   exported, and `FieldsReady` has an optional `pageVersion`.
 - `chargeSavedCard` is typed to return `SavedCardAnswer`, a `CheckoutResult` or a
@@ -43,7 +47,13 @@ All notable changes to this package are documented here. The format follows
   the wallet page's address, and only off the origin the integration registered: a mark on
   any other address is ignored. The wallet page you host has to be the 0.3.0 one for a held
   wallet payment to be reported, and for a merchant whose card payments are paused to end
-  the sheet as `card_acceptance_paused` instead of leaving the wallet button up.
+  the sheet as `card_acceptance_paused` instead of leaving the wallet button up. A paused
+  answer after the page marked its charge is read too, since the refusal comes before any
+  charge is made. `WalletButtonProps` and `WalletSurfaceOptions` have two new optional
+  callbacks, `onOutdated` and `onPaused`. A custom screen built on them that leaves them out
+  does not hear about an outdated wallet page, so the page is not refused before a charge,
+  and does not hear about paused card payments, so the wallet button stays up for a charge
+  that is refused every time.
 
 ### Added
 
@@ -53,9 +63,10 @@ All notable changes to this package are documented here. The format follows
   from one is `not_paid` with `wrong_return_state`. A value that is not 1 to 128 letters,
   digits, `-` and `_` is refused with `GetPayInConfigError`. `readReturnState`,
   `returnStateMatches` and `RETURN_STATE_PATTERN` come with it, and `returnLinkAnswers`,
-  `resolveReturn`, `settlePaidClaim`, `readCardSave` and `cardSaveFromCheckout` take the
-  state too. `saveCard` refuses it with `GetPayInConfigError`: `tokens/init` takes no
-  `return_state`, so a card save's return link never carries a `state`.
+  `resolveReturn` and `settlePaidClaim` take the state too. `saveCard`, `readCardSave` and
+  `cardSaveFromCheckout` refuse it with `GetPayInConfigError`: `tokens/init` takes no
+  `return_state`, so a card save's return link never carries a `state`, and a save read
+  against one could only come back `not_saved`.
 - `externalReference` on `CheckoutResult` and `CardSaveResult`: the `external_reference` the
   return link carried, for information only. The app cannot check a signature, so your
   server verifies the link and acts only on the values that returns.
