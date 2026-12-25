@@ -265,7 +265,21 @@ describe('what an answer means', () => {
 describe('a failure the wallet’s surface reported', () => {
   const outdated = { type: 'error' as const, failure: FieldsFailure.PageOutdated };
 
-  it('hands the payer over, though the wallet they opened still counts as open', () => {
+  it('is unconfirmed after a wallet the payer opened, which the sheet marks open and unanswered', () => {
+    expect(
+      verdictForWalletFailure(sheet({ walletOpen: true, walletUnanswered: true }), outdated),
+    ).toMatchObject({
+      act: 'settle',
+      result: { code: CheckoutResultCode.OutcomeUnknown },
+    });
+  });
+
+  /**
+   * The sheet always sets `walletUnanswered` together with `walletOpen`, so this state is
+   * one it never reaches. It only shows what the function does by itself: it stops counting
+   * the wallet as open, where the card box's own verdict would hold for it.
+   */
+  it('stops counting the wallet as open, in a state the sheet does not reach', () => {
     expect(verdictForWalletFailure(sheet({ walletOpen: true }), outdated)).toEqual({
       act: 'handOver',
       error: outdated,
@@ -311,7 +325,10 @@ describe('card payments paused, reported by the wallet’s surface', () => {
 
   it('ends the sheet as paused though the wallet’s own sheet and check were open', () => {
     expect(
-      verdictForWalletFailure(sheet({ walletOpen: true, walletChallenge: true }), paused),
+      verdictForWalletFailure(
+        sheet({ walletOpen: true, walletUnanswered: true, walletChallenge: true }),
+        paused,
+      ),
     ).toMatchObject({ act: 'settle', result: { code: CheckoutResultCode.CardAcceptancePaused } });
   });
 
