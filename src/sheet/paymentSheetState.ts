@@ -342,6 +342,64 @@ export function verdictForFailure(
   return { act: 'handOver', error };
 }
 
+/** What the sheet does with a card-box failure it kept while another payment was in flight. */
+export interface HeldFailureResolution {
+  /** What the sheet settles with. */
+  readonly result: CheckoutResult;
+
+  /** The failure to hand the payer over for, when the sheet is handing them over. */
+  readonly handOver?: FieldsError;
+}
+
+/**
+ * What a card-box failure kept while another payment was in flight means once that payment
+ * has ended without paying, or `undefined` when nothing is left to do.
+ *
+ * Judged by the same rule as a failure that arrives with nothing in flight, so a failure
+ * that said the invoice was already paid ends unconfirmed, a payment held or paused ends as
+ * that, and the hosted checkout is offered only to a payer who may be offered it. The
+ * payment that ended is no longer in flight, whatever the state the caller still holds says.
+ * A wallet the payer opened that never answered, or a charge nobody was holding for, still
+ * counts, because either can charge later.
+ */
+export function resolveHeldFailure(
+  state: PaymentSheetState,
+  held: FieldsError,
+  options: {
+    readonly strings?: PaymentSheetStrings;
+    readonly fallBackToHostedCheckout?: boolean;
+  } = {},
+): HeldFailureResolution | undefined {
+  const verdict = verdictForFailure(
+    {
+      ...state,
+      chargingSavedCard: false,
+      walletCharging: false,
+      walletOpen: false,
+      walletChallenge: false,
+    },
+    held,
+    options,
+  );
+
+  if (verdict.act === 'settle') {
+    return { result: verdict.result };
+  }
+
+  if (verdict.act !== 'handOver') {
+    return undefined;
+  }
+
+  return {
+    handOver: verdict.error,
+    result: {
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.CheckoutUnavailable,
+      message: verdict.error.message ?? sheetStrings(options.strings).unavailable,
+    },
+  };
+}
+
 /**
  * What a failure the wallet's surface reported means for this payment.
  *

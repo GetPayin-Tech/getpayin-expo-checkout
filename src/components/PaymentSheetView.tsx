@@ -27,9 +27,9 @@ import {
   emptySheetState,
   isSettling,
   pendingResult,
+  resolveHeldFailure,
   resultOfLeaving,
   savedCardWouldBeSecond,
-  stopResultFor,
   unconfirmedResult,
   verdictForFailure,
   verdictForResult,
@@ -149,6 +149,23 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
 
   const state = useMemo<PaymentSheetState>(() => ({ ...flags, card }), [flags, card]);
 
+  const failureOptions = useMemo(
+    () => ({
+      ...(config.strings === undefined ? {} : { strings: config.strings }),
+      ...(config.fallBackToHostedCheckout === undefined
+        ? {}
+        : { fallBackToHostedCheckout: config.fallBackToHostedCheckout }),
+    }),
+    [config.strings, config.fallBackToHostedCheckout],
+  );
+
+  /** The sheet's state as of the latest render, for a callback that outlives the one it was made in. */
+  const stateNow = useRef(state);
+
+  useEffect(() => {
+    stateNow.current = state;
+  });
+
   /** Ends the sheet once, with what it knows. */
   const settle = useCallback((result: CheckoutResult) => {
     if (finished.current) {
@@ -192,21 +209,18 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
       return;
     }
 
-    const stop = stopResultFor(held.failure, config.strings);
+    const resolution = resolveHeldFailure(stateNow.current, held, failureOptions);
 
-    if (stop !== undefined) {
-      settle(stop);
-
+    if (resolution === undefined) {
       return;
     }
 
-    latest.current.onHandOver?.(held);
-    settle({
-      status: CheckoutStatus.NotPaid,
-      code: CheckoutResultCode.CheckoutUnavailable,
-      message: held.message ?? words.unavailable,
-    });
-  }, [settle, config.strings, words.unavailable]);
+    if (resolution.handOver !== undefined) {
+      latest.current.onHandOver?.(resolution.handOver);
+    }
+
+    settle(resolution.result);
+  }, [settle, failureOptions]);
 
   const act = useCallback(
     (verdict: ReturnType<typeof verdictForResult>, onRetry: (message: string) => void): void => {
@@ -280,16 +294,6 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
       act(verdictForResult(state, result, config.strings), setError);
     },
     [act, config.expectedInvoiceId, config.expectedReturnState, config.strings, state],
-  );
-
-  const failureOptions = useMemo(
-    () => ({
-      ...(config.strings === undefined ? {} : { strings: config.strings }),
-      ...(config.fallBackToHostedCheckout === undefined
-        ? {}
-        : { fallBackToHostedCheckout: config.fallBackToHostedCheckout }),
-    }),
-    [config.strings, config.fallBackToHostedCheckout],
   );
 
   const onFailure = useCallback(

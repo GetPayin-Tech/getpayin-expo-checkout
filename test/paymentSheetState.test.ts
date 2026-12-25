@@ -11,6 +11,9 @@ import {
   chargeIsOut,
   emptySheetState,
   isSettling,
+  pausedResult,
+  pendingResult,
+  resolveHeldFailure,
   resultOfLeaving,
   savedCardWouldBeSecond,
   unconfirmedResult,
@@ -317,5 +320,82 @@ describe('card payments paused, reported by the wallet’s surface', () => {
       act: 'settle',
       result: { code: CheckoutResultCode.OutcomeUnknown },
     });
+  });
+});
+
+/**
+ * A card-box failure is kept while another payment is in flight, and acted on once that one
+ * has ended without paying. It is judged by the rule a failure arriving with nothing in
+ * flight is, so the hosted checkout, which says nothing was charged, is never offered for a
+ * payment something has already paid.
+ */
+describe('a card-box failure kept while another payment was in flight', () => {
+  const held = (failure: (typeof FieldsFailure)[keyof typeof FieldsFailure]) => ({
+    type: 'error' as const,
+    failure,
+    message: 'Page words.',
+  });
+
+  it('is unconfirmed when it said the invoice was already paid, and never handed over', () => {
+    expect(resolveHeldFailure(sheet(), held(FieldsFailure.AlreadyPaid))).toEqual({
+      result: unconfirmedResult(),
+    });
+  });
+
+  it('is unconfirmed after a wallet charge nobody was holding for, whatever it said', () => {
+    expect(
+      resolveHeldFailure(sheet({ walletStray: true }), held(FieldsFailure.LibraryUnavailable)),
+    ).toEqual({ result: unconfirmedResult() });
+  });
+
+  it('is unconfirmed after a wallet the payer opened that never answered', () => {
+    expect(
+      resolveHeldFailure(sheet({ walletUnanswered: true }), held(FieldsFailure.PageOutdated)),
+    ).toEqual({ result: unconfirmedResult() });
+  });
+
+  it('ends a held payment as held, and a paused one as paused, with no hand-over', () => {
+    expect(resolveHeldFailure(sheet(), held(FieldsFailure.PaymentPending))).toEqual({
+      result: pendingResult(),
+    });
+    expect(resolveHeldFailure(sheet(), held(FieldsFailure.CardAcceptancePaused))).toEqual({
+      result: pausedResult(),
+    });
+  });
+
+  it('hands the payer over for a failure that means only that the fields cannot run', () => {
+    const failure = held(FieldsFailure.LibraryUnavailable);
+
+    expect(resolveHeldFailure(sheet({ chargingSavedCard: true }), failure)).toEqual({
+      handOver: failure,
+      result: {
+        status: CheckoutStatus.NotPaid,
+        code: CheckoutResultCode.CheckoutUnavailable,
+        message: 'Page words.',
+      },
+    });
+  });
+
+  it('words a hand-over with the sheet’s own text when the page had none', () => {
+    expect(
+      resolveHeldFailure(
+        sheet(),
+        { type: 'error', failure: FieldsFailure.LibraryUnavailable },
+        { strings: { unavailable: 'Use the website.' } },
+      ),
+    ).toMatchObject({ result: { message: 'Use the website.' } });
+  });
+
+  it('does not hand the payer over when the integrator turned the fall back off', () => {
+    const resolved = resolveHeldFailure(sheet(), held(FieldsFailure.LibraryUnavailable), {
+      fallBackToHostedCheckout: false,
+    });
+
+    expect(resolved).not.toHaveProperty('handOver');
+    expect(resolved).toMatchObject({ result: { code: CheckoutResultCode.CheckoutUnavailable } });
+  });
+
+  it('is nothing to do for a failure that is only a retry on the same form', () => {
+    expect(resolveHeldFailure(sheet(), held(FieldsFailure.CardInvalid))).toBeUndefined();
   });
 });
