@@ -400,8 +400,12 @@ export function verdictForResult(
  * A result is read as every other is. A request for the issuer's check is shown, bound to
  * the invoice the charge made, which is the only thing that ties the return link the check
  * ends on to this charge. One the sheet cannot show (no invoice to bind to, an address that
- * is not a web page, a return state the server would never have sent) is unconfirmed: the
+ * is not `https:`, a return state the server would never have sent) is unconfirmed: the
  * charge is alive on the merchant's server, and the payer must not be offered another card.
+ *
+ * The address has to be `https:`. The page it names is where the payer's issuer check is
+ * shown, with the access token in a form it submits, so a page served over plain `http:`,
+ * or by any other scheme, is one the token should never be sent through.
  */
 export function verdictForSavedCard(
   state: PaymentSheetState,
@@ -418,7 +422,7 @@ export function verdictForSavedCard(
   const returnState = answer.returnState;
   const usable =
     invoiceId !== undefined &&
-    (scheme === 'https' || scheme === 'http') &&
+    scheme === 'https' &&
     (returnState === undefined || RETURN_STATE_PATTERN.test(returnState));
 
   if (state.walletStray || !usable) {

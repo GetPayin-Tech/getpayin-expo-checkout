@@ -301,6 +301,10 @@ the end of the check carries.
   renders its form for a POST that carries the `access_token`, and that token must not reach
   the app. Your page makes the POST. It is a page with a form that holds the token and
   submits itself to GetPayIn's `step_up_url`, served to the app by your server.
+- **`stepUpUrl` has to be an `https:` address.** The page carries the access token in a form,
+  so a plain `http:` address, or any other scheme, is not shown: the sheet settles with
+  `outcome_unknown` and does not offer another card, because the charge is alive on your
+  server. Test it against an `https:` address too, for example a tunnel.
 - **`invoiceId` is the invoice the charge made**, from the `202`. The check ends on a return
   link, and this is what ties the link to this charge: a link naming another invoice, or
   none, is passed over and the sheet goes on waiting.

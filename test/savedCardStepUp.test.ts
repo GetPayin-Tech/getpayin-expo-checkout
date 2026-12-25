@@ -110,3 +110,30 @@ describe('a saved card the issuer wants to challenge', () => {
     ).toMatchObject({ result: { message: 'Ask.' } });
   });
 });
+
+/**
+ * The step-up page carries the access token in a form it submits, so the sheet shows it
+ * only over `https:`. Anything else leaves a charge alive on the merchant's server that
+ * nobody can confirm.
+ */
+describe('a step-up address that is not https', () => {
+  it.each([
+    ['plain http', 'http://shop.example.com/step-up'],
+    ['upper-case plain http', 'HTTP://shop.example.com/step-up'],
+    ['a script', 'javascript:alert(1)'],
+    ['a data page', 'data:text/html,<p>step</p>'],
+    ['a file', 'file:///step-up.html'],
+    ['no scheme', '//shop.example.com/step-up'],
+  ])('is unconfirmed for %s, and is never shown', (_label, stepUpUrl) => {
+    expect(verdictForSavedCard(sheet(), challenge({ stepUpUrl }))).toEqual({
+      act: 'settle',
+      result: unconfirmedResult(),
+    });
+  });
+
+  it('is shown for https in any case', () => {
+    expect(
+      verdictForSavedCard(sheet(), challenge({ stepUpUrl: 'HTTPS://shop.example.com/step-up' })),
+    ).toMatchObject({ act: 'stepUp' });
+  });
+});

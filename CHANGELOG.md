@@ -61,8 +61,9 @@ All notable changes to this package are documented here. The format follows
   server verifies the link and acts only on the values that returns.
 - `SavedCardAuthentication`, `SavedCardAnswer` and `needsAuthentication`: a saved card's
   charge can answer that the issuer wants to challenge the payer, with the page of your
-  server that shows the check. The sheet shows it in its own web view, bound to the invoice
-  the charge made, and ends with the result the return link carries.
+  server that shows the check, which has to be an `https:` address. The sheet shows it in
+  its own web view, bound to the invoice the charge made, and ends with the result the
+  return link carries.
 - `payment_pending`, `payment_refused` and `card_acceptance_paused` in the sheet's state
   machine, with `pendingResult`, `pausedResult`, `stopResultFor` and `verdictForSavedCard`,
   and two new strings, `paymentPending` and `cardPaymentsPaused`.

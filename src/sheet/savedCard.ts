@@ -103,7 +103,7 @@ export interface SavedCardAuthentication {
   /** Marks this answer as a request for the issuer's check, rather than a result. */
   readonly requiresAuthentication: true;
 
-  /** The page of your server that shows the issuer's check. An `http(s)` address. */
+  /** The page of your server that shows the issuer's check. An `https:` address. */
   readonly stepUpUrl: string;
 
   /**
