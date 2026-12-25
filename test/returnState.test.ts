@@ -248,39 +248,24 @@ describe('the navigation handler with an expected state', () => {
   });
 });
 
-describe('a card save held to the state', () => {
+describe('a card save and the state', () => {
   const SAVED = `${RETURN_URL}?success=1&invoice_id=4512&invoice_status=VOIDED`;
 
-  it('is a save when the link carries the expected state', () => {
-    expect(readCardSave(`${SAVED}&state=${STATE}`, 4512, STATE).status).toBe(CardSaveStatus.Saved);
+  it('is read as a save when the link carries a state, since none is expected of it', () => {
+    expect(readCardSave(`${SAVED}&state=${STATE}`, 4512).status).toBe(CardSaveStatus.Saved);
   });
 
-  it('is no save when the link carries another state', () => {
-    const save = readCardSave(`${SAVED}&state=nope`, 4512, STATE);
-
-    expect(save.status).toBe(CardSaveStatus.NotSaved);
-    expect(save.code).toBe(CheckoutResultCode.WrongReturnState);
-  });
-
-  it('is no save when the link carries none', () => {
-    expect(readCardSave(SAVED, 4512, STATE).code).toBe(CheckoutResultCode.WrongReturnState);
-  });
-
-  it('leaves a refused card as it was', () => {
-    const save = readCardSave(`${RETURN_URL}?success=0&invoice_id=4512`, 4512, STATE);
-
-    expect(save.code).toBeUndefined();
+  it('is not held to a state: asking for one is refused', () => {
+    expect(() => readCardSave(SAVED, 4512, STATE as never)).toThrow(GetPayInConfigError);
   });
 
   it('reports the external reference the link carried', () => {
     expect(readCardSave(`${SAVED}&external_reference=ORD-77`).externalReference).toBe('ORD-77');
   });
 
-  it('holds the checkout it was read out of to the state as well', () => {
+  it('refuses the state for the checkout it was read out of as well', () => {
     const checkout = { status: CheckoutStatus.Paid, returnUrl: SAVED } as const;
 
-    expect(cardSaveFromCheckout(checkout, 4512, STATE).code).toBe(
-      CheckoutResultCode.WrongReturnState,
-    );
+    expect(() => cardSaveFromCheckout(checkout, 4512, STATE as never)).toThrow(GetPayInConfigError);
   });
 });

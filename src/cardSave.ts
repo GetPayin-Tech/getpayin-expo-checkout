@@ -1,5 +1,6 @@
 import { invoiceIdFrom, normalizeInvoiceId } from './core/invoiceId';
-import { readReturnClaim, returnStateMatches } from './core/returnUrl';
+import { GetPayInConfigError } from './errors';
+import { readReturnClaim } from './core/returnUrl';
 import { CheckoutResultCode, CheckoutStatus } from './types';
 import type { CheckoutResult, CheckoutResultCodeName } from './types';
 
@@ -57,8 +58,7 @@ export interface CardSaveResult {
   /**
    * Why this is not a save, when the reason is worth branching on.
    *
-   * Only `unreadable_return_link`, `wrong_invoice`, `wrong_return_state` and
-   * `outcome_unknown` can appear. A card
+   * Only `unreadable_return_link`, `wrong_invoice` and `outcome_unknown` can appear. A card
    * the gateway refused carries no code, exactly as a declined payment does not.
    */
   readonly code?: CheckoutResultCodeName;
@@ -74,13 +74,26 @@ const UNREADABLE_MESSAGE =
   'The card save returned without a status this package recognises. Check the card on ' +
   'your server before you offer it to the payer again.';
 
-const WRONG_RETURN_STATE_MESSAGE =
-  'The return link did not carry the return state this card save was opened with, so it ' +
-  "is not this run's result.";
-
 const WRONG_INVOICE_MESSAGE =
   'The return link named a different verification from the one this card save was opened ' +
   "for, so it is not this run's result.";
+
+const NO_RETURN_STATE_MESSAGE =
+  'A card save does not take expectedReturnState: tokens/init has no return_state, so the ' +
+  'return link of a card save carries no state to match. Leave it out.';
+
+/**
+ * Refuses an expected return state, which a card save can never match.
+ *
+ * `tokens/init` takes no `return_state`, so the return link of a card save never carries a
+ * `state`, and a save read against one would always come back `not_saved`. The parameter is
+ * typed `never` for TypeScript callers; this catches the rest.
+ */
+function refuseReturnState(expectedReturnState: unknown): void {
+  if (expectedReturnState !== undefined) {
+    throw new GetPayInConfigError(NO_RETURN_STATE_MESSAGE);
+  }
+}
 
 /** True when the card was vaulted. Still not the token, and still not proof. */
 export function isCardSaved(save: CardSaveResult): boolean {
@@ -95,12 +108,19 @@ export function isCardSaved(save: CardSaveResult): boolean {
  * for one of them is refused — because it is the same link, signed the same way. What
  * differs is only what a success is allowed to mean: here the invoice is expected to end
  * unpaid, so the state of the verification is reported rather than held against it.
+ *
+ * There is no expected return state: the return link of a card save never carries one, so
+ * giving it is refused.
+ *
+ * @throws {GetPayInConfigError} when `expectedReturnState` is given.
  */
 export function readCardSave(
   url: string,
   expectedInvoiceId?: string | number,
-  expectedReturnState?: string,
+  expectedReturnState?: never,
 ): CardSaveResult {
+  refuseReturnState(expectedReturnState);
+
   const claim = readReturnClaim(url);
 
   if (claim.code === CheckoutResultCode.UnreadableReturnLink) {
@@ -122,15 +142,6 @@ export function readCardSave(
       : { externalReference: claim.externalReference }),
     returnUrl: url,
   };
-
-  if (save.status === CardSaveStatus.Saved && !returnStateMatches(url, expectedReturnState)) {
-    return {
-      ...save,
-      status: CardSaveStatus.NotSaved,
-      code: CheckoutResultCode.WrongReturnState,
-      message: WRONG_RETURN_STATE_MESSAGE,
-    };
-  }
 
   if (save.status !== CardSaveStatus.Saved || expectedInvoiceId === undefined) {
     return save;
@@ -161,12 +172,16 @@ export function readCardSave(
  *
  * A checkout that went with no link and nobody able to confirm it keeps its
  * `outcome_unknown`: the card may have been saved, which is not a bug.
+ *
+ * @throws {GetPayInConfigError} when `expectedReturnState` is given, as for {@link readCardSave}.
  */
 export function cardSaveFromCheckout(
   checkout: CheckoutResult,
   expectedInvoiceId?: string | number,
-  expectedReturnState?: string,
+  expectedReturnState?: never,
 ): CardSaveResult {
+  refuseReturnState(expectedReturnState);
+
   if (checkout.status === CheckoutStatus.Cancelled) {
     return {
       status: CardSaveStatus.Cancelled,
