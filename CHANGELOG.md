@@ -26,6 +26,11 @@ All notable changes to this package are documented here. The format follows
   `SavedCardAuthentication`. A function that returns a `CheckoutResult` still compiles. Code
   that calls the configuration's `chargeSavedCard` itself now has to tell the two apart,
   with `needsAuthentication`.
+- The return link reader now also reads `state` and `external_reference`. A return link
+  whose own query carries a name that folds onto either of them, such as `State`, `STATE`
+  or `externalReference`, reads as `unreadable_return_link`, as `Success` and `invoiceId`
+  already did. Rename any query parameter of your own on the return link that looks like
+  one of the read names.
 - `WalletSurfaceController` reads a new mark, `paylink-pending`, off the wallet page's
   address. The wallet page you host has to be the 0.3.0 one for a held wallet payment to be
   reported.

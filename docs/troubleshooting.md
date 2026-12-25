@@ -124,6 +124,15 @@ another one, is passed over, and the checkout goes on waiting for a link that do
 Check that the value your server sent or built is the value your app passes, and that it is
 1 to 128 letters, digits, `-` and `_`, which is all `/init` accepts.
 
+## A return link reads as `unreadable_return_link` since 0.3.0
+
+The reader refuses a return link whose query carries a name that is not one it reads but
+that a looser reader could take for one: `State`, `STATE`, `externalReference` and the like
+now fold onto `state` and `external_reference`. If your own return URL adds parameters of
+your own, rename any that looks like `success`, `invoice_id`, `invoice_status`, `message`,
+`external_reference` or `state`, in any case or spelling, for example `order_state` or
+`order_ref`.
+
 ## The sheet ended with `payment_pending`
 
 The bank has not answered the charge, so the payment may still go through. Do not ask the
