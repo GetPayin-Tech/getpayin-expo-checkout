@@ -8,6 +8,7 @@ import {
   WALLET_CHALLENGE_FRAGMENT,
   WALLET_CHARGING_FRAGMENT,
   WALLET_PAGE_FRAGMENT_PREFIX,
+  WALLET_PAUSED_FRAGMENT,
   WALLET_PENDING_FRAGMENT,
   WALLET_UNAVAILABLE_FRAGMENT,
 } from './fieldsPage';
@@ -72,6 +73,15 @@ export interface WalletSurfaceOptions {
    * payer no other way to pay it.
    */
   readonly onPending?: () => void;
+
+  /**
+   * Called once, when the page says card payments are paused for this merchant.
+   *
+   * Nothing was charged, and the hosted checkout is paused too. End the sheet with
+   * `card_acceptance_paused` rather than leave the button up for a charge that is refused.
+   * Never called after the page marked its charge.
+   */
+  readonly onPaused?: () => void;
 
   /**
    * Called once, when the page states no version, or an older one than this package speaks.
@@ -161,6 +171,9 @@ export class WalletSurfaceController {
   /** True once the host has been told the page is older than this package. */
   private outdatedNoticed = false;
 
+  /** True once the host has been told card payments are paused. */
+  private pausedNoticed = false;
+
   /** Waits for a page to state its version after it has loaded. */
   private versionWait: ReturnType<typeof setTimeout> | undefined;
 
@@ -215,7 +228,7 @@ export class WalletSurfaceController {
    * A mark is read only off the origin the integration registered, which is where the
    * wallet page is served from. A page on any other origin, a page the surface was sent to
    * included, can write any fragment it likes on its own address, so it cannot say that a
-   * charge is out or held for this payment.
+   * charge is out, held or paused for this payment.
    *
    * A charge's mark is passed on after the surface has left too, to the host's other
    * callback: the page may have marked its charge just before it was emptied, and that
@@ -249,6 +262,12 @@ export class WalletSurfaceController {
 
     if (fragment === WALLET_PENDING_FRAGMENT) {
       this.pending();
+
+      return;
+    }
+
+    if (fragment === WALLET_PAUSED_FRAGMENT) {
+      this.paused();
 
       return;
     }
@@ -352,6 +371,16 @@ export class WalletSurfaceController {
     if (this.pageVersion < FIELDS_PAGE_VERSION) {
       this.outdated();
     }
+  }
+
+  /** Tells the host card payments are paused, once, while the surface is up and nothing was charged. */
+  private paused(): void {
+    if (this.stopped || this.chargingNoticed || this.pausedNoticed) {
+      return;
+    }
+
+    this.pausedNoticed = true;
+    this.options.onPaused?.();
   }
 
   /** Tells the host the page is older than this package, once, while nothing was charged. */

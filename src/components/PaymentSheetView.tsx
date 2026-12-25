@@ -525,6 +525,16 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
                     setError,
                   )
                 }
+                onPaused={() =>
+                  act(
+                    verdictForWalletFailure(
+                      state,
+                      { type: 'error', failure: FieldsFailure.CardAcceptancePaused },
+                      failureOptions,
+                    ),
+                    setError,
+                  )
+                }
                 onUnavailable={() => setFlags((was) => ({ ...was, walletUnavailable: true }))}
                 onChallenge={(showing) => setFlags((was) => ({ ...was, walletChallenge: showing }))}
                 onTapped={onWalletTapped}

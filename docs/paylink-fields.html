@@ -97,6 +97,7 @@
   var CHALLENGE = "paylink-challenge";
   var CHALLENGE_ENDED = "paylink-challenge-ended";
   var PENDING = "paylink-pending";
+  var PAUSED = "paylink-paused";
 
   /*
    * The protocol this page speaks with the host. The card page states VERSION on ready, and
@@ -149,6 +150,17 @@
   function walletPending() {
     challengeShown = false;
     window.location.hash = PENDING;
+  }
+
+  /*
+   * Card payments paused for this merchant refuse every charge, the wallet's included, and
+   * the hosted checkout is paused too. The wallet page has no channel to say so on, and the
+   * button stays up after a failure, so it says it on its own address, button or not, and
+   * the host ends the sheet.
+   */
+  function walletPaused() {
+    challengeShown = false;
+    window.location.hash = PAUSED;
   }
 
   /*
@@ -209,6 +221,8 @@
 
     if (inWallet && failure.code === 'payment_pending') {
       walletPending();
+    } else if (inWallet && failure.code === 'card_acceptance_paused') {
+      walletPaused();
     } else if (inWallet) {
       walletUnavailable();
       walletChallengeEnded();

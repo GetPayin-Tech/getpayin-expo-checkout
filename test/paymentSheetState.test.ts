@@ -4,6 +4,7 @@ import { applyFieldsEvent, emptySnapshot } from '../src/sheet/cardFieldsSnapshot
 import type { CardFieldsSnapshot } from '../src/sheet/cardFieldsSnapshot';
 import { FieldsFailure } from '../src/sheet/fieldsSession';
 import { PaymentWallet } from '../src/sheet/savedCard';
+import { defaultSheetStrings } from '../src/sheet/sheetStrings';
 import {
   anotherPaymentIsOut,
   canPayByCard,
@@ -283,6 +284,38 @@ describe('a failure the wallet’s surface reported', () => {
     expect(verdictForWalletFailure(sheet({ chargingSavedCard: true }), outdated)).toEqual({
       act: 'hold',
       error: outdated,
+    });
+  });
+});
+
+/**
+ * The wallet button stays up after a failure, so a merchant whose card payments are paused
+ * would otherwise be left with a button that is refused every time it is tapped.
+ */
+describe('card payments paused, reported by the wallet’s surface', () => {
+  const paused = { type: 'error' as const, failure: FieldsFailure.CardAcceptancePaused };
+
+  it('ends the sheet as paused, with nothing charged and no hand-over', () => {
+    expect(verdictForWalletFailure(sheet(), paused)).toEqual({
+      act: 'settle',
+      result: {
+        status: CheckoutStatus.NotPaid,
+        code: CheckoutResultCode.CardAcceptancePaused,
+        message: defaultSheetStrings.cardPaymentsPaused,
+      },
+    });
+  });
+
+  it('ends the sheet as paused though the wallet’s own sheet and check were open', () => {
+    expect(
+      verdictForWalletFailure(sheet({ walletOpen: true, walletChallenge: true }), paused),
+    ).toMatchObject({ act: 'settle', result: { code: CheckoutResultCode.CardAcceptancePaused } });
+  });
+
+  it('is unconfirmed when a charge nobody was holding for may have gone through', () => {
+    expect(verdictForWalletFailure(sheet({ walletStray: true }), paused)).toMatchObject({
+      act: 'settle',
+      result: { code: CheckoutResultCode.OutcomeUnknown },
     });
   });
 });

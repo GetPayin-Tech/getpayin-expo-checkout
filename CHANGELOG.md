@@ -39,9 +39,11 @@ All notable changes to this package are documented here. The format follows
   or `externalReference`, reads as `unreadable_return_link`, as `Success` and `invoiceId`
   already did. Rename any query parameter of your own on the return link that looks like
   one of the read names.
-- `WalletSurfaceController` reads a new mark, `paylink-pending`, off the wallet page's
-  address. The wallet page you host has to be the 0.3.0 one for a held wallet payment to be
-  reported.
+- `WalletSurfaceController` reads two new marks, `paylink-pending` and `paylink-paused`, off
+  the wallet page's address, and only off the origin the integration registered: a mark on
+  any other address is ignored. The wallet page you host has to be the 0.3.0 one for a held
+  wallet payment to be reported, and for a merchant whose card payments are paused to end
+  the sheet as `card_acceptance_paused` instead of leaving the wallet button up.
 
 ### Added
 
@@ -64,7 +66,7 @@ All notable changes to this package are documented here. The format follows
 - `payment_pending`, `payment_refused` and `card_acceptance_paused` in the sheet's state
   machine, with `pendingResult`, `pausedResult`, `stopResultFor` and `verdictForSavedCard`,
   and two new strings, `paymentPending` and `cardPaymentsPaused`.
-- `WALLET_PENDING_FRAGMENT`, and `pending` on `FieldsPayment`.
+- `WALLET_PENDING_FRAGMENT` and `WALLET_PAUSED_FRAGMENT`, and `pending` on `FieldsPayment`.
 
 ### Changed
 

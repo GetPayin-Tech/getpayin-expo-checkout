@@ -67,6 +67,9 @@ export interface WalletButtonProps {
   /** Called once, when the page states no version, or an older one than this package speaks. */
   readonly onOutdated?: () => void;
 
+  /** Called once, when the page says card payments are paused for this merchant. */
+  readonly onPaused?: () => void;
+
   /** Called once, when the page says it cannot show the wallet. */
   readonly onUnavailable?: () => void;
 
@@ -157,6 +160,7 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
       onChargingAfterLeaving: () => latest.current.onChargingAfterLeaving?.(),
       onPending: () => latest.current.onPending?.(),
       onOutdated: () => latest.current.onOutdated?.(),
+      onPaused: () => latest.current.onPaused?.(),
       onUnavailable: () => latest.current.onUnavailable?.(),
       onChallenge: (showing) => latest.current.onChallenge?.(showing),
     });

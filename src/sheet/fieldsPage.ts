@@ -54,6 +54,15 @@ export const WALLET_PENDING_FRAGMENT = 'paylink-pending';
  */
 export const FIELDS_PAGE_VERSION = 2;
 
+/**
+ * The fragment the wallet page sets when card payments are paused for this merchant.
+ *
+ * Nothing was charged, and the hosted checkout is paused too. Set whether or not the wallet
+ * button is up, because once it is up the page keeps it for another attempt, and a paused
+ * merchant has no other attempt to make: the host ends the sheet and says so.
+ */
+export const WALLET_PAUSED_FRAGMENT = 'paylink-paused';
+
 /** What the payer's app reports when the page it was given is older than this package. */
 export const OUTDATED_PAGE_MESSAGE =
   'The card fields page is older than this package. Host the paylink-fields.html of the ' +
@@ -160,6 +169,7 @@ export function buildFieldsPageHtml(options: FieldsPageOptions): string {
   const challenge = JSON.stringify(WALLET_CHALLENGE_FRAGMENT);
   const challengeEnded = JSON.stringify(WALLET_CHALLENGE_ENDED_FRAGMENT);
   const pending = JSON.stringify(WALLET_PENDING_FRAGMENT);
+  const paused = JSON.stringify(WALLET_PAUSED_FRAGMENT);
   const version = JSON.stringify(FIELDS_PAGE_VERSION);
   const versionMark = JSON.stringify(`${WALLET_PAGE_FRAGMENT_PREFIX}${FIELDS_PAGE_VERSION}`);
 
@@ -262,6 +272,7 @@ export function buildFieldsPageHtml(options: FieldsPageOptions): string {
   var CHALLENGE = ${challenge};
   var CHALLENGE_ENDED = ${challengeEnded};
   var PENDING = ${pending};
+  var PAUSED = ${paused};
 
   /*
    * The protocol this page speaks with the host. The card page states VERSION on ready, and
@@ -314,6 +325,17 @@ export function buildFieldsPageHtml(options: FieldsPageOptions): string {
   function walletPending() {
     challengeShown = false;
     window.location.hash = PENDING;
+  }
+
+  /*
+   * Card payments paused for this merchant refuse every charge, the wallet's included, and
+   * the hosted checkout is paused too. The wallet page has no channel to say so on, and the
+   * button stays up after a failure, so it says it on its own address, button or not, and
+   * the host ends the sheet.
+   */
+  function walletPaused() {
+    challengeShown = false;
+    window.location.hash = PAUSED;
   }
 
   /*
@@ -374,6 +396,8 @@ export function buildFieldsPageHtml(options: FieldsPageOptions): string {
 
     if (inWallet && failure.code === 'payment_pending') {
       walletPending();
+    } else if (inWallet && failure.code === 'card_acceptance_paused') {
+      walletPaused();
     } else if (inWallet) {
       walletUnavailable();
       walletChallengeEnded();

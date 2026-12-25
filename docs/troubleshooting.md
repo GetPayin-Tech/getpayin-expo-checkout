@@ -151,7 +151,8 @@ the invoice becomes payable again later.
 
 Card payments are paused for this merchant, so nothing was charged, and the hosted checkout
 is paused too, which is why the sheet does not hand the payer over. Ask your account manager why
-card payments are paused.
+card payments are paused. The wallet button ends the sheet the same way, provided the page you
+host is the one from this release.
 
 ## A 3-D Secure bank app does not open
 

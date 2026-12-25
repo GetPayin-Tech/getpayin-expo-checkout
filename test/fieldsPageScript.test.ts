@@ -194,6 +194,32 @@ describe('the wallet page, run', () => {
     expect(page.marks.slice(1)).toEqual(['paylink-pending']);
   });
 
+  it('says card payments paused is paused, and not that the wallet is gone', async () => {
+    const page = await startedWallet();
+
+    page.emit('error', { code: 'card_acceptance_paused', message: 'Paused.' });
+
+    expect(page.marks.slice(1)).toEqual(['paylink-paused']);
+  });
+
+  it('says card payments paused is paused even once the button is up', async () => {
+    const page = await startedWallet();
+
+    page.emit('walletready', { paymentTypes: ['APPLEPAY'] });
+    page.emit('error', { code: 'card_acceptance_paused' });
+
+    expect(page.marks.slice(1)).toEqual(['paylink-paused']);
+  });
+
+  it('ends an issuer’s check that was up when card payments turned out to be paused', async () => {
+    const page = await startedWallet();
+
+    page.emit('authenticating', { stage: 'challenge' });
+    page.emit('error', { code: 'card_acceptance_paused' });
+
+    expect(page.marks.slice(1)).toEqual(['paylink-challenge', 'paylink-paused']);
+  });
+
   it('says any other failure before the button is up is a wallet that cannot be shown', async () => {
     const page = await startedWallet();
 

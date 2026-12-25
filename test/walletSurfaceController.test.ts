@@ -257,13 +257,15 @@ describe('a mark on an address from another origin', () => {
   it.each([
     ['its charge being out', 'paylink-charging'],
     ['its charge being held', 'paylink-pending'],
+    ['card payments being paused', 'paylink-paused'],
     ['the wallet being unavailable', 'paylink-wallet-unavailable'],
     ['the issuer’s check being up', 'paylink-challenge'],
     ['the issuer’s check being gone', 'paylink-challenge-ended'],
   ])('is not read as %s', (_name, mark) => {
     const onPending = vi.fn();
+    const onPaused = vi.fn();
     const { surface, onCharging, onChargingAfterLeaving, onUnavailable, onChallenge } =
-      buildSurface({ onPending });
+      buildSurface({ onPending, onPaused });
 
     surface.noticeUrl(`${ELSEWHERE}#${mark}`);
     surface.stop();
@@ -272,6 +274,7 @@ describe('a mark on an address from another origin', () => {
     expect(onCharging).not.toHaveBeenCalled();
     expect(onChargingAfterLeaving).not.toHaveBeenCalled();
     expect(onPending).not.toHaveBeenCalled();
+    expect(onPaused).not.toHaveBeenCalled();
     expect(onUnavailable).not.toHaveBeenCalled();
     expect(onChallenge).not.toHaveBeenCalled();
   });
@@ -417,5 +420,54 @@ describe('a page that does not state the version this package speaks', () => {
     vi.advanceTimersByTime(WALLET_VERSION_WAIT * 3);
 
     expect(onOutdated).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * Card payments paused for the merchant refuse every charge, so a page that says so ends
+ * the sheet, once, however far the wallet got, unless its charge had already gone out.
+ */
+describe('the page marking card payments as paused', () => {
+  function buildPaused() {
+    const onPaused = vi.fn();
+    const built = buildSurface({ onPaused });
+
+    return { ...built, onPaused };
+  }
+
+  it('says so once', () => {
+    const { surface, onPaused } = buildPaused();
+
+    surface.noticeUrl(`${PAGE}#paylink-paused`);
+    surface.noticeUrl(`${PAGE}#paylink-paused`);
+
+    expect(onPaused).toHaveBeenCalledTimes(1);
+  });
+
+  it('says nothing once the charge is out, which was not refused', () => {
+    const { surface, onPaused } = buildPaused();
+
+    surface.noticeUrl(`${PAGE}#paylink-charging`);
+    surface.noticeUrl(`${PAGE}#paylink-paused`);
+
+    expect(onPaused).not.toHaveBeenCalled();
+  });
+
+  it('says nothing once the surface has gone', () => {
+    const { surface, onPaused } = buildPaused();
+
+    surface.stop();
+    surface.noticeUrl(`${PAGE}#paylink-paused`);
+
+    expect(onPaused).not.toHaveBeenCalled();
+  });
+
+  it('is read while the mark is on the navigation being judged', () => {
+    const { surface, onPaused } = buildPaused();
+
+    surface.pageFinished();
+    surface.mayNavigateTo(`${PAGE}#paylink-paused`, true);
+
+    expect(onPaused).toHaveBeenCalledTimes(1);
   });
 });
