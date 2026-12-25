@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   FIELDS_CHANNEL_NAME,
+  WALLET_PENDING_FRAGMENT,
   buildFieldsPageHtml,
   paylinkSdkUrl,
   walletPageUrl,
@@ -12,7 +13,7 @@ import {
 const SDK_URL = 'https://pay.getpayin.com/sdk/paylink-fields-v1.js';
 
 describe('paylinkSdkUrl', () => {
-  it('names where a PayLink serves its SDK', () => {
+  it('names where a GetPayIn serves its SDK', () => {
     expect(paylinkSdkUrl('https://pay.getpayin.com')).toBe(SDK_URL);
   });
 
@@ -34,7 +35,7 @@ describe('buildFieldsPageHtml', () => {
    * The wallet button reads its configuration from the page's own link, and anyone can
    * send a payer a link to the page, so only an SDK the page was built for may load.
    */
-  it('lists every PayLink whose wallet payments the page takes', () => {
+  it('lists every GetPayIn whose wallet payments the page takes', () => {
     const html = buildFieldsPageHtml({
       sdkUrl: SDK_URL,
       otherSdkUrls: ['https://other.getpayin.com/sdk/paylink-fields-v1.js'],
@@ -72,6 +73,29 @@ describe('buildFieldsPageHtml', () => {
 
     expect(html.startsWith('<!doctype html>')).toBe(true);
     expect(html).toContain('</html>');
+  });
+});
+
+describe('a charge the bank has not answered', () => {
+  const html = buildFieldsPageHtml({ sdkUrl: SDK_URL });
+
+  /*
+   * The card path reads it off the payment message, because the page's message and return
+   * link read as a plain decline and the payer would be offered another try.
+   */
+  it('is forwarded with the payment the card form reports', () => {
+    expect(html).toContain('pending: !!result.pending,');
+  });
+
+  /* The wallet page has no channel, so it says so on its own address. */
+  it('is marked on the wallet page’s own address', () => {
+    expect(WALLET_PENDING_FRAGMENT).toBe('paylink-pending');
+    expect(html).toContain(`var PENDING = ${JSON.stringify(WALLET_PENDING_FRAGMENT)};`);
+    expect(html).toContain('if (result && result.pending) { walletPending(); return; }');
+  });
+
+  it('is marked for the 409 that says so as well, and not read as a wallet that is gone', () => {
+    expect(html).toContain("if (inWallet && failure.code === 'payment_pending') {");
   });
 });
 

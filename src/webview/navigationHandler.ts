@@ -20,6 +20,9 @@ export interface NavigationHandlerOptions {
   readonly returnUrl: string;
   readonly expectedInvoiceId?: string | number;
 
+  /** The `return_state` a return link has to carry to be this checkout's answer. */
+  readonly expectedReturnState?: string;
+
   /**
    * Every other scheme the host app answers to; refused like the return link's scheme.
    * Build it with `hostAppSchemes()`, which reads them from the app config.
@@ -30,7 +33,8 @@ export interface NavigationHandlerOptions {
   readonly onExternal: (url: string) => void;
 
   /**
-   * Called when a return link named another invoice, or none, and was passed over.
+   * Called when a return link named another invoice, or none, or did not carry the expected
+   * `return_state`, and was passed over.
    *
    * The checkout is still open and still waiting for its own link. Nothing has to be done
    * about it; it is here so a screen can report a close it cannot confirm, rather than a
@@ -64,7 +68,10 @@ export function createNavigationHandler(
     });
 
     if (decision === 'return') {
-      if (!completed && !returnLinkAnswers(request.url, options.expectedInvoiceId)) {
+      if (
+        !completed &&
+        !returnLinkAnswers(request.url, options.expectedInvoiceId, options.expectedReturnState)
+      ) {
         options.onPassedOver?.();
       } else if (!completed) {
         completed = true;
@@ -73,6 +80,9 @@ export function createNavigationHandler(
             ...(options.expectedInvoiceId === undefined
               ? {}
               : { expectedInvoiceId: options.expectedInvoiceId }),
+            ...(options.expectedReturnState === undefined
+              ? {}
+              : { expectedReturnState: options.expectedReturnState }),
           }),
         );
       }

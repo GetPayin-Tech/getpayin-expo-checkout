@@ -1,12 +1,16 @@
+import { invoiceIdFrom } from '../core/invoiceId';
+import { RETURN_STATE_PATTERN } from '../core/returnUrl';
+import { parseUrl } from '../core/url';
 import { CheckoutResultCode, CheckoutStatus } from '../types';
 import type { CheckoutResult } from '../types';
 import type { CardFieldsSnapshot } from './cardFieldsSnapshot';
 import { hasConsent, isSnapshotComplete } from './cardFieldsSnapshot';
 import { isFatalFieldsFailure, sendsPayerToHostedCheckout } from './fieldsSession';
 import { FieldsFailure } from './fieldsSession';
+import type { FieldsFailureName } from './fieldsSession';
 import type { FieldsError } from './fieldsProtocol';
-import { walletForPlatform } from './savedCard';
-import type { PaymentWalletName } from './savedCard';
+import { needsAuthentication, walletForPlatform } from './savedCard';
+import type { PaymentWalletName, SavedCardAnswer, SavedCardAuthentication } from './savedCard';
 import { sheetStrings } from './sheetStrings';
 import type { PaymentSheetStrings } from './sheetStrings';
 
@@ -111,7 +115,7 @@ export function anotherPaymentIsOut(state: PaymentSheetState): boolean {
  *
  * Anything in flight, and a wallet the payer opened that has not answered. A saved card is
  * charged on an invoice of its own, so the two would be two payments, which no per-invoice
- * rule on PayLink's side can refuse. The card form stays open either way: it pays this
+ * rule on GetPayIn's side can refuse. The card form stays open either way: it pays this
  * invoice, and a second charge on one invoice is refused.
  */
 export function savedCardWouldBeSecond(state: PaymentSheetState): boolean {
@@ -175,6 +179,52 @@ export function unconfirmedResult(strings: PaymentSheetStrings = {}): CheckoutRe
 }
 
 /**
+ * What the sheet settles with when the bank has not answered a charge.
+ *
+ * The payment may still go through, so this is not a decline and never offers a retry or a
+ * hand-over: either could be a second payment for the same order. Always the sheet's own
+ * words, for the reason {@link unconfirmedResult} gives.
+ */
+export function pendingResult(strings: PaymentSheetStrings = {}): CheckoutResult {
+  return {
+    status: CheckoutStatus.NotPaid,
+    code: CheckoutResultCode.PaymentPending,
+    message: sheetStrings(strings).paymentPending,
+  };
+}
+
+/**
+ * What the sheet settles with when card payments are paused for this merchant.
+ *
+ * Nothing was charged, and the hosted checkout is paused too, so the payer is told rather
+ * than handed over.
+ */
+export function pausedResult(strings: PaymentSheetStrings = {}): CheckoutResult {
+  return {
+    status: CheckoutStatus.NotPaid,
+    code: CheckoutResultCode.CardAcceptancePaused,
+    message: sheetStrings(strings).cardPaymentsPaused,
+  };
+}
+
+/**
+ * What a failure that ends the payment settles with, or `undefined` for any other failure.
+ *
+ * Two do: `payment_pending` and `card_acceptance_paused`. Neither is a retry, and neither
+ * is a reason to go to the hosted checkout.
+ */
+export function stopResultFor(
+  failure: FieldsFailureName,
+  strings: PaymentSheetStrings = {},
+): CheckoutResult | undefined {
+  if (failure === FieldsFailure.PaymentPending) {
+    return pendingResult(strings);
+  }
+
+  return failure === FieldsFailure.CardAcceptancePaused ? pausedResult(strings) : undefined;
+}
+
+/**
  * What leaving the sheet right now means: the payment it is showing, unconfirmed while
  * anything is in flight or a wallet the payer opened has not answered, and cancelled
  * otherwise.
@@ -202,6 +252,8 @@ export type SheetVerdict =
   | { readonly act: 'retry'; readonly message: string }
   /** Hand the payer to the hosted checkout, for this reason. */
   | { readonly act: 'handOver'; readonly error: FieldsError }
+  /** Show the issuer's check for a saved card, and wait for the return link it ends on. */
+  | { readonly act: 'stepUp'; readonly authentication: SavedCardAuthentication }
   /** Keep this failure until whatever else is in flight has answered. */
   | { readonly act: 'hold'; readonly error: FieldsError }
   /** Do nothing at all. */
@@ -218,11 +270,19 @@ export type SheetVerdict =
  * While another payment is in flight, the box is not what the payer is paying with. A
  * failure that means it cannot run waits for that payment's answer, and any other is left
  * to the box's own message: offering a retry would free the sheet mid-charge. That
- * includes PayLink saying the invoice is already paid, which is what the wallet's own
+ * includes GetPayIn saying the invoice is already paid, which is what the wallet's own
  * charge does to it: its answer says more than the box can.
  *
  * An invoice already paid with nothing else in flight settles unconfirmed: something paid
  * it, and the sheet cannot say what.
+ *
+ * Two failures end the payment where it stands: `payment_pending`, which says the payment
+ * may still go through, and `card_acceptance_paused`, which says nothing was charged and the
+ * hosted checkout is paused too. Neither is a retry and neither hands the payer over. They
+ * give way to another payment in flight, and to a wallet that may have charged, which can
+ * only be reported as unconfirmed.
+ *
+ * `payment_refused` is the other kind: one attempt, retried on the same form.
  *
  * After a wallet the payer opened that never answered, a failure that means the box cannot
  * run settles unconfirmed. That wallet can still charge, so the hosted checkout would be a
@@ -237,6 +297,16 @@ export function verdictForFailure(
   } = {},
 ): SheetVerdict {
   const words = sheetStrings(options.strings);
+  const stop = stopResultFor(error.failure, options.strings);
+
+  if (
+    stop !== undefined &&
+    !anotherPaymentIsOut(state) &&
+    !state.walletStray &&
+    !state.walletUnanswered
+  ) {
+    return { act: 'settle', result: stop };
+  }
 
   if (chargeIsOut(state) || state.walletStray) {
     return { act: 'settle', result: unconfirmedResult(options.strings) };
@@ -246,7 +316,7 @@ export function verdictForFailure(
     return isFatalFieldsFailure(error.failure) ? { act: 'hold', error } : { act: 'ignore' };
   }
 
-  if (error.failure === FieldsFailure.AlreadyPaid) {
+  if (error.failure === FieldsFailure.AlreadyPaid || stop !== undefined) {
     return { act: 'settle', result: unconfirmedResult(options.strings) };
   }
 
@@ -276,7 +346,8 @@ export function verdictForFailure(
  * What an answer means for the sheet.
  *
  * A plain decline — not paid, with no code on it — is the payer's to try again after.
- * Anything else ends the sheet. After a wallet charge nobody was holding for, any answer
+ * Anything else ends the sheet, a payment the bank has not answered among it, which is put
+ * in the sheet's own words. After a wallet charge nobody was holding for, any answer
  * ends it unconfirmed: another try could be a second payment, and a payment could be one
  * of two.
  */
@@ -293,5 +364,54 @@ export function verdictForResult(
     return { act: 'retry', message: result.message ?? sheetStrings(strings).cardDeclined };
   }
 
+  if (result.code === CheckoutResultCode.PaymentPending) {
+    return {
+      act: 'settle',
+      result: { ...result, message: sheetStrings(strings).paymentPending },
+    };
+  }
+
   return { act: 'settle', result };
+}
+
+/**
+ * What a saved card's answer means for the sheet.
+ *
+ * A result is read as every other is. A request for the issuer's check is shown, bound to
+ * the invoice the charge made, which is the only thing that ties the return link the check
+ * ends on to this charge. One the sheet cannot show (no invoice to bind to, an address that
+ * is not a web page, a return state the server would never have sent) is unconfirmed: the
+ * charge is alive on the merchant's server, and the payer must not be offered another card.
+ */
+export function verdictForSavedCard(
+  state: PaymentSheetState,
+  answer: SavedCardAnswer,
+  strings: PaymentSheetStrings = {},
+): SheetVerdict {
+  if (!needsAuthentication(answer)) {
+    return verdictForResult(state, answer, strings);
+  }
+
+  const invoiceId = invoiceIdFrom(answer.invoiceId);
+  const address = typeof answer.stepUpUrl === 'string' ? answer.stepUpUrl.trim() : '';
+  const scheme = parseUrl(address)?.scheme;
+  const returnState = answer.returnState;
+  const usable =
+    invoiceId !== undefined &&
+    (scheme === 'https' || scheme === 'http') &&
+    (returnState === undefined || RETURN_STATE_PATTERN.test(returnState));
+
+  if (state.walletStray || !usable) {
+    return { act: 'settle', result: unconfirmedResult(strings) };
+  }
+
+  return {
+    act: 'stepUp',
+    authentication: {
+      requiresAuthentication: true,
+      stepUpUrl: address,
+      invoiceId,
+      ...(returnState === undefined ? {} : { returnState }),
+    },
+  };
 }

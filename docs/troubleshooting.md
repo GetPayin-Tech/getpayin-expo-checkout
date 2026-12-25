@@ -25,9 +25,8 @@ The link's signature no longer matches what was signed.
 
 1. **You passed `checkoutUrl` through a navigation parameter.** expo-router decodes it a
    second time. Keep it in memory and hand it straight to `open()`.
-2. **The order title contains unusual characters.** Characters such as `(`, `)` and `'` in
-   `order_title` can break the signature. Keep titles to letters, numbers and spaces, and
-   check with GetPayIn support whether the backend fix for this has shipped.
+2. **The order title contains unusual characters.** Keep `order_title` to letters, numbers
+   and spaces.
 
 ## No Apple Pay button on iPhone
 
@@ -115,6 +114,27 @@ period. Check that the return scheme matches in all three places, as above. Your
 `expectedInvoiceId` did its job: the return link named an invoice other than the one this
 checkout was opened for. Either something forged the link, or your code passed the wrong
 `expectedInvoiceId`. Check which invoice your server actually created.
+
+## The checkout never ends, or ends as `outcome_unknown`, after the payer paid
+
+If you pass `expectedReturnState`, the return link has to carry it as `state`. It only does
+when your server sent the same value as `return_state` on `/init`, or, for a saved card's
+challenge, put it on the final link your own server builds. A link without it, or with
+another one, is passed over, and the checkout goes on waiting for a link that does not come.
+Check that the value your server sent or built is the value your app passes, and that it is
+1 to 128 letters, digits, `-` and `_`, which is all `/init` accepts.
+
+## The sheet ended with `payment_pending`
+
+The bank has not answered the charge, so the payment may still go through. Do not ask the
+payer to pay again. If it went through, the `invoice.paid` webhook follows. If it did not,
+the invoice becomes payable again later.
+
+## The sheet ended with `card_acceptance_paused`
+
+Card payments are paused for this merchant, so nothing was charged, and the hosted checkout
+is paused too, which is why the sheet does not hand the payer over. Ask your account manager why
+card payments are paused.
 
 ## A 3-D Secure bank app does not open
 

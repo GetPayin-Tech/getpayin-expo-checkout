@@ -96,6 +96,10 @@ The response now carries a `fields` block alongside the usual `checkout_url`:
 }
 ```
 
+To have the app refuse a return link it did not ask for, also send a `return_state` here: a
+random value of your own, 1 to 128 letters, digits, `-` and `_`. See
+[Refusing a link your app did not ask for](taking-payments.md#refusing-a-link-your-app-did-not-ask-for).
+
 **Send the whole response to your app.** Not just the pieces you think it needs — the
 package reads them for you in the next step.
 
@@ -143,13 +147,14 @@ const result = await GetPayInPaymentSheet.show({
 Four of those are required: `session`, `fieldsPageUrl`, `returnUrl`, and the provider
 around your app. Everything else is optional.
 
-| Option          | What it does                                                                                     |
-| --------------- | ------------------------------------------------------------------------------------------------ |
-| `session`       | What step 3 built.                                                                               |
-| `fieldsPageUrl` | Your page from step 1. Must be on the session's `origin`.                                        |
-| `returnUrl`     | Where a wallet charge comes back to. Your app's scheme — see [Setup](setup.md#your-apps-scheme). |
-| `amountLabel`   | What the pay button says until the gateway prices the payment.                                   |
-| `wallets`       | Which wallets to offer. One is shown: the one that belongs on this platform.                     |
+| Option                | What it does                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------ |
+| `session`             | What step 3 built.                                                                               |
+| `fieldsPageUrl`       | Your page from step 1. Must be on the session's `origin`.                                        |
+| `returnUrl`           | Where a wallet charge comes back to. Your app's scheme — see [Setup](setup.md#your-apps-scheme). |
+| `amountLabel`         | What the pay button says until the gateway prices the payment.                                   |
+| `wallets`             | Which wallets to offer. One is shown: the one that belongs on this platform.                     |
+| `expectedReturnState` | The `return_state` your server sent on `/init`. A return link without it is refused.             |
 
 Name both wallets. The sheet shows Apple Pay on iOS and Google Pay on Android, and nothing
 on a device that supports neither. Apple Pay also needs your origin verified with Apple —
@@ -167,8 +172,10 @@ switch (result.status) {
     break;
 
   case 'not_paid':
-    // A code means nobody knows how the charge ended — not that the card was
-    // declined. Check the invoice; do not ask the payer to pay again.
+    // A code means the package decided this itself, and a genuine decline has
+    // none. Most codes mean nobody knows how the charge ended: check the invoice
+    // and do not ask the payer to pay again. `card_acceptance_paused` is the
+    // exception, because nothing was charged. See the table below.
     if (result.code) {
       await myApi.checkInvoice(session.invoiceId);
     }
@@ -184,6 +191,39 @@ The rules for `code` are the same as for the hosted checkout, and they matter mo
 because the sheet stays open after a decline: see
 [`code` on a `not_paid`](taking-payments.md#code-on-a-not_paid).
 
+### Held, refused and paused payments
+
+Three answers from GetPayIn have their own handling, because the wrong one either charges
+the payer twice or sends them somewhere that cannot help.
+
+| What GetPayIn said                                        | What the sheet does                                                                      | `code` on the result     |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------ |
+| `pending: true` on a charge, or a `409` `payment_pending` | Ends, and tells the payer it is being confirmed and they must not pay again.             | `payment_pending`        |
+| `payment_refused`                                         | Stays open. The attempt was refused before 3-D Secure began, so the payer can try again. | none, while it retries   |
+| `card_acceptance_paused` (a `423`)                        | Ends, and tells the payer card payments are paused. The hosted checkout is paused too.   | `card_acceptance_paused` |
+
+**`payment_pending` means the payment may still go through.** The bank did not answer in
+time. Do not offer another payment, and do not open the hosted checkout. If the payment went
+through, the `invoice.paid` webhook follows and your server's status check reports it paid.
+If it did not, the invoice becomes payable again later. The same holds
+for a wallet payment. A saved card your own server holds the same way is returned as
+`{ status: 'not_paid', code: 'payment_pending' }`, which the sheet words and ends on in the
+same manner.
+
+**`card_acceptance_paused` means nothing was charged.** Tell the payer to try later or to
+contact the merchant. Neither a retry nor the hosted checkout can work while it lasts.
+
+Every `code` the sheet can report, and what to do:
+
+| `code`                                                                                       | Was the payer charged? | What to do                                                   |
+| -------------------------------------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------ |
+| none                                                                                         | No                     | Show `message`. The payer can try again.                     |
+| `payment_pending`                                                                            | Maybe                  | Wait for the webhook. Do not take payment again.             |
+| `outcome_unknown`                                                                            | Maybe                  | Check the invoice on your server. Do not take payment again. |
+| `card_acceptance_paused`                                                                     | No                     | Tell the payer to try later.                                 |
+| `checkout_unavailable`                                                                       | No                     | Only with `fallBackToHostedCheckout` off. Offer another way. |
+| `wrong_invoice`, `wrong_return_state`, `unreadable_return_link`, `unexpected_invoice_status` | Maybe                  | Check the invoice on your server.                            |
+
 ## 6. Confirm it \[your server\]
 
 Nothing above is proof of payment. Confirm the invoice on your server, and treat the
@@ -194,6 +234,11 @@ Nothing above is proof of payment. Confirm the invoice on your server, and treat
 
 Some payments the fields simply cannot take: a company without hosted fields, an expired
 client token, a page served from the wrong origin.
+
+The hosted checkout is not offered for every failure. It is not offered when the payment may
+still go through (`payment_pending`), when the invoice is already paid, or when card
+payments are paused (`card_acceptance_paused`): in each, another way to pay is the wrong
+answer. See [Held, refused and paused payments](#held-refused-and-paused-payments).
 
 By default the sheet hands those payers to the hosted checkout rather than leaving them
 stuck. That is `fallBackToHostedCheckout`, and it is on. Leave it on unless you are
@@ -226,7 +271,49 @@ await GetPayInPaymentSheet.show({
 });
 ```
 
-`chargeSavedCard` returns a `CheckoutResult`, the same shape as everything else.
+`chargeSavedCard` returns a `CheckoutResult`, the same shape as everything else, or a
+request to show the issuer's check (below).
+
+**If the issuer wants to challenge the payer**, GetPayIn answers your server's charge with a
+`202`: `requires_authentication`, a `step_up_url` and an `access_token`. Nothing has been
+charged yet. A result cannot say that, so answer with a request instead:
+
+```tsx
+chargeSavedCard: async (card) => {
+  const charge = await myApi.chargeSavedCard(card.id, orderId);
+
+  if (charge.requiresAuthentication) {
+    return {
+      requiresAuthentication: true,
+      stepUpUrl: charge.stepUpPageUrl,
+      invoiceId: charge.invoiceId,
+    };
+  }
+
+  return charge.result;
+},
+```
+
+The sheet loads `stepUpUrl` in its own web view and ends with the result the return link at
+the end of the check carries.
+
+- **`stepUpUrl` is a page of your server, not GetPayIn's `step_up_url`.** The issuer only
+  renders its form for a POST that carries the `access_token`, and that token must not reach
+  the app. Your page makes the POST. It is a page with a form that holds the token and
+  submits itself to GetPayIn's `step_up_url`, served to the app by your server.
+- **`invoiceId` is the invoice the charge made**, from the `202`. The check ends on a return
+  link, and this is what ties the link to this charge: a link naming another invoice, or
+  none, is passed over and the sheet goes on waiting.
+- **Your server completes the authentication.** When the issuer sends the payer back, your
+  server calls `tokens/authentication/complete` with the `card_token`, `invoice_id` and
+  `authentication_transaction_id` from the `202`, and only then sends the payer to your return link, carrying the same
+  `invoice_id`.
+- Add `returnState` when that charge was started with a `return_state` of its own. The sheet
+  does not use the payment's `expectedReturnState` here: a saved card charge makes its own
+  invoice.
+
+A payer who closes the sheet during the check may already have answered the issuer, so the
+sheet reports `outcome_unknown`, never `cancelled`.
 
 **If it rejects, the sheet does not offer the payer another card.** Your server may have
 charged the card and then lost the answer, and "try another card" is how one payment
@@ -261,8 +348,27 @@ keepTheCard: true,
 ```
 
 This adds a row to the card box asking the payer to keep the card for next time. The
-wording is the gateway's own, not ours: the card networks want explicit agreement before a
+wording is GetPayIn's own, not yours: the card networks want explicit agreement before a
 card is stored, and only the party that showed the words can evidence what was agreed to.
+
+Setting `keepTheCard` on the sheet is not enough on its own. Your server has to ask for the
+card to be kept when it creates the payment, with two fields on `/init`:
+
+```json
+{
+  "mode": "fields",
+  "tokenize": true,
+  "tokenization_consent_text": "Save this card for faster checkout next time."
+}
+```
+
+- **`tokenize: true`** keeps the card from the sale the payer is already making.
+- **`tokenization_consent_text`** is the wording your own screen showed the payer. Without
+  it, `/init` answers `422 tokenize_consent_required`.
+
+Your text is your account of what the payer saw. It is not the agreement. Nothing is kept
+until the payer ticks GetPayIn's row in the card box, which is why the sheet has to draw it.
+A payment opened with `tokenize` and shown without `keepTheCard` is paid, and keeps no card.
 
 The saved card's token arrives on your `card_token.created` webhook, never in the app.
 

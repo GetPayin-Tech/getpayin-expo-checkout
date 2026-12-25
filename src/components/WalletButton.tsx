@@ -43,6 +43,9 @@ export interface WalletButtonProps {
   /** The invoice this payment is for, so a link naming another one is refused. */
   readonly expectedInvoiceId?: string | number;
 
+  /** The `return_state` a return link has to carry, so a link from elsewhere is refused. */
+  readonly expectedReturnState?: string;
+
   /** Other schemes this app answers to, refused like the return link's own. */
   readonly ownSchemes?: readonly string[];
 
@@ -57,6 +60,9 @@ export interface WalletButtonProps {
 
   /** Called once, when the page marked its charge as the surface left the screen. */
   readonly onChargingAfterLeaving?: () => void;
+
+  /** Called once, when the page says the bank has not answered the wallet's charge. */
+  readonly onPending?: () => void;
 
   /** Called once, when the page says it cannot show the wallet. */
   readonly onUnavailable?: () => void;
@@ -79,7 +85,7 @@ export interface WalletButtonProps {
 const TAP_SLOP = 18;
 
 /**
- * The wallet button, rendered by PayLink inside a web view that is **never scripted**.
+ * The wallet button, rendered by GetPayIn inside a web view that is **never scripted**.
  *
  * It looks like one more row on the sheet and behaves like one, but it cannot be one: a
  * wallet sheet opens only from a real tap on the wallet's own button, and WebKit turns
@@ -92,7 +98,16 @@ const TAP_SLOP = 18;
  * its page had already marked is reported to `onChargingAfterLeaving` instead.
  */
 export function WalletButton(props: WalletButtonProps): React.JSX.Element {
-  const { height, pageHeaders, session, pageUrl, wallet, returnUrl, expectedInvoiceId } = props;
+  const {
+    height,
+    pageHeaders,
+    session,
+    pageUrl,
+    wallet,
+    returnUrl,
+    expectedInvoiceId,
+    expectedReturnState,
+  } = props;
   const surface = useRef<WalletSurfaceController>(null);
 
   /** True once the page has finished loading, which an HTTP error is read against. */
@@ -132,10 +147,12 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
       session,
       returnUrl,
       ...(expectedInvoiceId === undefined ? {} : { expectedInvoiceId }),
+      ...(expectedReturnState === undefined ? {} : { expectedReturnState }),
       ownSchemes: latest.current.ownSchemes ?? [],
       onComplete: (result) => latest.current.onComplete(result),
       onCharging: () => latest.current.onCharging?.(),
       onChargingAfterLeaving: () => latest.current.onChargingAfterLeaving?.(),
+      onPending: () => latest.current.onPending?.(),
       onUnavailable: () => latest.current.onUnavailable?.(),
       onChallenge: (showing) => latest.current.onChallenge?.(showing),
     });
@@ -146,7 +163,7 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
       controller.stop();
       surface.current = null;
     };
-  }, [session, returnUrl, expectedInvoiceId]);
+  }, [session, returnUrl, expectedInvoiceId, expectedReturnState]);
 
   const handleNavigation = useCallback((request: ShouldStartLoadRequest) => {
     const navigation = toNavigationRequest(request, Platform.OS);

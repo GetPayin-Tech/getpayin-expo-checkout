@@ -192,6 +192,29 @@ describe('GetPayInCheckout.open', () => {
   });
 });
 
+describe('GetPayInCheckout.open with an expected return state', () => {
+  it('refuses a state the server would never have accepted', async () => {
+    await expect(
+      GetPayInCheckout.open(CHECKOUT_URL, { returnUrl: RETURN_URL, expectedReturnState: 'a b' }),
+    ).rejects.toBeInstanceOf(GetPayInConfigError);
+  });
+
+  it('hands the state to the presenter', async () => {
+    registerPresenter(presenter);
+
+    await GetPayInCheckout.open(CHECKOUT_URL, {
+      returnUrl: RETURN_URL,
+      expectedReturnState: 'right_one',
+    });
+
+    expect(presenter).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: expect.objectContaining({ expectedReturnState: 'right_one' }),
+      }),
+    );
+  });
+});
+
 describe('GetPayInCheckout.saveCard', () => {
   /*
    * A verification is presented exactly as a checkout is; only what its result means
@@ -231,6 +254,23 @@ describe('GetPayInCheckout.saveCard', () => {
 
     expect(save.status).toBe(CardSaveStatus.NotSaved);
     expect(save.code).toBe(CheckoutResultCode.WrongInvoice);
+  });
+
+  it('holds the save to the return state it was opened with', async () => {
+    registerPresenter(
+      (presenter = vi.fn(async () => ({
+        status: CheckoutStatus.Paid,
+        returnUrl: `${RETURN_URL}?success=1&invoice_id=4512&invoice_status=VOIDED&state=nope`,
+      }))),
+    );
+
+    const save = await GetPayInCheckout.saveCard(
+      'https://pay.getpayin.com/tokenize/abc?invoice_id=4512',
+      { returnUrl: RETURN_URL, expectedReturnState: 'right_one' },
+    );
+
+    expect(save.status).toBe(CardSaveStatus.NotSaved);
+    expect(save.code).toBe(CheckoutResultCode.WrongReturnState);
   });
 
   it('refuses a tokenization URL the package would refuse as a checkout', async () => {

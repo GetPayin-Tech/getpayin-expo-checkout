@@ -5,11 +5,13 @@ import { billingToWire } from './billingDetails';
 import type { BillingDetails } from './billingDetails';
 import { fieldsFailureFromCode } from './fieldsSession';
 import type { FieldsFailureName } from './fieldsSession';
+import { sheetStrings } from './sheetStrings';
+import type { PaymentSheetStrings } from './sheetStrings';
 
 /**
  * What the fields page reports while the payer is on it.
  *
- * The page runs PayLink's own SDK and forwards its events; this is the host side of that
+ * The page runs GetPayIn's own SDK and forwards its events; this is the host side of that
  * one channel. Parsing lives here, with no component behind it, because what the sheet
  * shows and what it finally reports are decided by these messages.
  */
@@ -100,7 +102,16 @@ export interface FieldsPayment {
   /** Whether the charge was approved. */
   readonly success: boolean;
 
-  /** Text for the payer, as PayLink worded it. */
+  /**
+   * True when the bank did not answer in time, so the payment may still go through.
+   *
+   * Always with `success: false`, and not a decline: the page's own message and return link
+   * read as one, so a host that looked only at those would offer the payer another try.
+   * Absent unless the page said so.
+   */
+  readonly pending?: boolean;
+
+  /** Text for the payer, as GetPayIn worded it. */
   readonly message?: string;
 
   /** The gateway's reason code, for a log. */
@@ -133,7 +144,7 @@ export interface FieldsError {
 /**
  * How tall the consent row has become on the page.
  *
- * The only row of the box whose height the host cannot work out for itself: PayLink frames
+ * The only row of the box whose height the host cannot work out for itself: GetPayIn frames
  * the row, and its wording wraps to a second line in some languages. Everything else in
  * the box is a row of the height the sheet asked for.
  */
@@ -148,7 +159,7 @@ export interface FieldsConsentHeight {
 export interface FieldsWalletReady {
   readonly type: 'walletready';
 
-  /** Which wallets the context offered, as PayLink named them. */
+  /** Which wallets the context offered, as GetPayIn named them. */
   readonly paymentTypes: readonly string[];
 }
 
@@ -240,6 +251,7 @@ export function parseFieldsEvent(raw: string): FieldsEvent | undefined {
       return {
         type: 'payment',
         success: decoded['success'] === true,
+        ...(decoded['pending'] === true ? { pending: true } : {}),
         ...(message === undefined ? {} : { message }),
         ...(reasonCode === undefined ? {} : { reasonCode }),
         ...(invoiceId === undefined ? {} : { invoiceId }),
@@ -293,7 +305,7 @@ export function fieldsPageKeyOf(raw: string): string | undefined {
 }
 
 /**
- * Turns the charge PayLink reported into a result, by the rules every claim goes through.
+ * Turns the charge GetPayIn reported into a result, by the rules every claim goes through.
  *
  * Two sources can say an invoice was paid: the return link the hosted checkout comes back
  * with, and this message. They are read differently — one is a URL, the other is JSON — but
@@ -302,18 +314,35 @@ export function fieldsPageKeyOf(raw: string): string | undefined {
  *
  * A link is preferred when the page handed one back that reads as GetPayIn's own return
  * link, because that is the same artefact a server checks the signature of.
+ *
+ * A charge the bank has not answered is neither: it is `payment_pending`, in the sheet's own
+ * words, whatever the link and the message say. They read as a decline, and a payer who is
+ * offered another try may pay a second time for a payment that goes through.
  */
 export function resultFromPayment(
   payment: FieldsPayment,
   expectedInvoiceId?: string | number,
+  options: {
+    readonly expectedReturnState?: string;
+    readonly strings?: PaymentSheetStrings;
+  } = {},
 ): CheckoutResult {
+  if (payment.pending === true && !payment.success) {
+    return {
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.PaymentPending,
+      message: sheetStrings(options.strings).paymentPending,
+      ...(payment.invoiceId === undefined ? {} : { invoiceId: String(payment.invoiceId) }),
+    };
+  }
+
   const link = payment.returnUrl;
 
   if (link !== undefined) {
     const fromLink = readCheckoutResult(link);
 
     if (fromLink.code !== CheckoutResultCode.UnreadableReturnLink) {
-      return settlePaidClaim(fromLink, expectedInvoiceId);
+      return settlePaidClaim(fromLink, expectedInvoiceId, options.expectedReturnState);
     }
   }
 
@@ -326,6 +355,7 @@ export function resultFromPayment(
       ...(link === undefined ? {} : { returnUrl: link }),
     },
     expectedInvoiceId,
+    options.expectedReturnState,
   );
 }
 
@@ -350,7 +380,7 @@ export function describeFieldsEvent(event: FieldsEvent): string {
       return 'charging';
     case 'payment':
       return (
-        `payment ${event.success ? 'approved' : 'declined'}` +
+        `payment ${event.success ? 'approved' : event.pending === true ? 'held' : 'declined'}` +
         `${event.reasonCode === undefined ? '' : ` ${event.reasonCode}`}` +
         `${event.invoiceId === undefined ? '' : ` invoice ${event.invoiceId}`}` +
         `${event.paidStatus === undefined ? '' : ` ${event.paidStatus}`}` +
@@ -389,8 +419,8 @@ export interface StartFieldsOptions {
  * the host's access log, the browser's history and any `Referer` the page sends, and a
  * token that names a payment has no business in any of them.
  *
- * `sdkUrl` is where that payment's PayLink serves the SDK, as `/init` reported it. The page
- * is hosted once and a payment knows which PayLink it belongs to, so the host says which
+ * `sdkUrl` is where that payment's GetPayIn serves the SDK, as `/init` reported it. The page
+ * is hosted once and a payment knows which GetPayIn it belongs to, so the host says which
  * one rather than the page deciding when it was generated.
  *
  * `pageKey` is a code the page puts on every message it sends back. The channel carries

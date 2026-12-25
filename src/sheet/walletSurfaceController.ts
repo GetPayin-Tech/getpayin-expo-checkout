@@ -6,6 +6,7 @@ import {
   WALLET_CHALLENGE_ENDED_FRAGMENT,
   WALLET_CHALLENGE_FRAGMENT,
   WALLET_CHARGING_FRAGMENT,
+  WALLET_PENDING_FRAGMENT,
   WALLET_UNAVAILABLE_FRAGMENT,
 } from './fieldsPage';
 import { sessionServesFrom } from './fieldsSession';
@@ -24,6 +25,9 @@ export interface WalletSurfaceOptions {
 
   /** The invoice this payment is for, so a link naming another one is refused. */
   readonly expectedInvoiceId?: string | number;
+
+  /** The `return_state` a return link has to carry, so a link from elsewhere is refused. */
+  readonly expectedReturnState?: string;
 
   /** Other schemes this app answers to, refused like the return link's own. */
   readonly ownSchemes?: readonly string[];
@@ -50,6 +54,14 @@ export interface WalletSurfaceOptions {
   readonly onChargingAfterLeaving?: () => void;
 
   /**
+   * Called once, when the page says the bank has not answered the wallet's charge.
+   *
+   * The payment may still go through. Report it as held, never as a decline, and offer the
+   * payer no other way to pay it.
+   */
+  readonly onPending?: () => void;
+
+  /**
    * Called once, when the page says it cannot show the wallet.
    *
    * The page did not load or has gone, was sent to another website before it loaded,
@@ -64,7 +76,7 @@ export interface WalletSurfaceOptions {
    * Called with true when the page shows the issuer's 3-D Secure check, and with false
    * when the check has gone with no charge.
    *
-   * PayLink's SDK draws the check over the whole page, so give the surface the room the
+   * GetPayIn's SDK draws the check over the whole page, so give the surface the room the
    * card's check gets until this says false or `onCharging` is called: a check that is
    * passed is followed by the charge. Keep the same surface on screen meanwhile, because a
    * new one loads a new page and the check is lost.
@@ -78,7 +90,7 @@ export interface WalletSurfaceOptions {
 /**
  * The wallet button's rules, with no web view behind them.
  *
- * The button is rendered by PayLink inside a web view that is **never scripted**: a wallet
+ * The button is rendered by GetPayIn inside a web view that is **never scripted**: a wallet
  * sheet opens only from a real tap on the wallet's own button, and WebKit turns Apple Pay
  * off on any page the host app has added scripts to. So the page is told what to do
  * through the fragment of the URL it loads, and it answers the only way an unscripted page
@@ -92,6 +104,9 @@ export class WalletSurfaceController {
       ...(options.expectedInvoiceId === undefined
         ? {}
         : { expectedInvoiceId: options.expectedInvoiceId }),
+      ...(options.expectedReturnState === undefined
+        ? {}
+        : { expectedReturnState: options.expectedReturnState }),
       ownSchemes: options.ownSchemes ?? [],
       onComplete: (result) => options.onComplete(result),
       onExternal: (url) => {
@@ -106,6 +121,9 @@ export class WalletSurfaceController {
 
   /** True once the host has been told the wallet's charge is out. */
   private chargingNoticed = false;
+
+  /** True once the host has been told the bank has not answered the charge. */
+  private pendingNoticed = false;
 
   /** True once the host has been told the page cannot show the wallet. */
   private unavailableNoticed = false;
@@ -174,6 +192,12 @@ export class WalletSurfaceController {
       return;
     }
 
+    if (fragment === WALLET_PENDING_FRAGMENT) {
+      this.pending();
+
+      return;
+    }
+
     if (this.chargingNoticed || fragment !== WALLET_CHARGING_FRAGMENT) {
       return;
     }
@@ -222,11 +246,11 @@ export class WalletSurfaceController {
 
   /**
    * Whether `url` may hold the top of the wallet's page: a web page only if it is the
-   * shop's own or PayLink's.
+   * shop's own or GetPayIn's.
    *
    * This page is the one the sheet takes the wallet's return link from, so a page it is
    * sent to could hand back a "paid" for this invoice. The shop's page is the wallet's
-   * own, on the origin the integration registered. PayLink's is where a "Mobile App"
+   * own, on the origin the integration registered. GetPayIn's is where a "Mobile App"
    * integration's return link goes first, a page that forwards the payer to the app's
    * link; any other integration's return link is the shop's own address. Anything that is
    * not a web page — the return link, a bank's app — is the navigation handler's to judge,
@@ -251,7 +275,7 @@ export class WalletSurfaceController {
     return sessionServesFrom(this.options.session, url) || this.isPayLinks(url);
   }
 
-  /** Whether `url` is served from the PayLink the payment's checkout is on. */
+  /** Whether `url` is served from the GetPayIn the payment's checkout is on. */
   private isPayLinks(url: string): boolean {
     const page = parseUrl(url);
     const payLink = parseUrl(this.options.session.checkoutUrl);
@@ -262,6 +286,16 @@ export class WalletSurfaceController {
       page.scheme === payLink.scheme &&
       page.authority === payLink.authority
     );
+  }
+
+  /** Tells the host the bank has not answered the charge, once, while the surface is up. */
+  private pending(): void {
+    if (this.stopped || this.pendingNoticed) {
+      return;
+    }
+
+    this.pendingNoticed = true;
+    this.options.onPending?.();
   }
 
   /** Tells the host the wallet cannot be shown, once, while nothing has been charged. */

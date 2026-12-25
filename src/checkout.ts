@@ -5,7 +5,12 @@ import type { CardSaveResult } from './cardSave';
 import { resolvePresentation } from './core/presentation';
 import { invoiceBoundTo } from './core/returnUrl';
 import { checkoutGuard } from './core/sessionGuard';
-import { assertCheckoutUrl, assertExpectedInvoiceId, assertReturnUrl } from './core/validate';
+import {
+  assertCheckoutUrl,
+  assertExpectedInvoiceId,
+  assertExpectedReturnState,
+  assertReturnUrl,
+} from './core/validate';
 import { GetPayInProviderMissingError } from './errors';
 import { runBrowserCheckout } from './sessions/browserSession';
 import { getPresenter } from './sessions/registry';
@@ -43,7 +48,8 @@ export const GetPayInCheckout = {
    * server before you deliver the order.
    *
    * @throws {GetPayInConfigError} when `checkoutUrl` or `options.returnUrl` is unusable, or
-   *   `options.expectedInvoiceId` is given but empty, `null` or not a finite number.
+   *   `options.expectedInvoiceId` is given but empty, `null` or not a finite number, or
+   *   `options.expectedReturnState` is given and is not what the server accepts.
    * @throws {GetPayInProviderMissingError} when an in-app checkout has no provider mounted.
    * @throws {GetPayInSessionBusyError} when another checkout is still open.
    *
@@ -52,6 +58,7 @@ export const GetPayInCheckout = {
    */
   async open(checkoutUrl: string, options: OpenCheckoutOptions): Promise<CheckoutResult> {
     assertExpectedInvoiceId(options.expectedInvoiceId);
+    assertExpectedReturnState(options.expectedReturnState);
 
     const request: CheckoutRequest = {
       checkoutUrl: assertCheckoutUrl(checkoutUrl),
@@ -70,7 +77,7 @@ export const GetPayInCheckout = {
    *
    * Pass the `tokenization_url` your server received from
    * `POST /v2/integration/tokens/init`. It is a hosted run like any other — the payer
-   * enters the card on PayLink's own page, where one unit of currency is authorized to
+   * enters the card on GetPayIn's own page, where one unit of currency is authorized to
    * prove the card is live, the card is vaulted, and the authorization is released — so it
    * is presented exactly as a checkout is, and everything `open` refuses, this refuses.
    *
@@ -89,7 +96,7 @@ export const GetPayInCheckout = {
     const checkout = await GetPayInCheckout.open(tokenizationUrl, options);
     const bound = invoiceBoundTo(options.expectedInvoiceId, tokenizationUrl);
 
-    return cardSaveFromCheckout(checkout, bound);
+    return cardSaveFromCheckout(checkout, bound, options.expectedReturnState);
   },
 
   /**

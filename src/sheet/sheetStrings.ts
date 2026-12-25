@@ -51,6 +51,15 @@ export interface PaymentSheetStrings {
    */
   readonly outcomeUnknown?: string;
 
+  /**
+   * What the sheet says when the bank has not answered a charge, so it may still go through.
+   * Never "try another card": that is how one payment becomes two.
+   */
+  readonly paymentPending?: string;
+
+  /** What the sheet says when card payments are paused for this merchant. */
+  readonly cardPaymentsPaused?: string;
+
   /** The label on the country list. */
   readonly country?: string;
 
@@ -109,6 +118,10 @@ export const defaultSheetStrings: Required<PaymentSheetStrings> = {
   paymentComplete: 'Payment complete',
   processing: 'Processing your payment',
   outcomeUnknown: 'We could not confirm this payment. Check with your bank before paying again.',
+  paymentPending:
+    'Your payment is being confirmed with your bank. Do not pay again. You will be told once it is settled.',
+  cardPaymentsPaused:
+    'Card payments are paused for this merchant right now. Please try again later.',
   country: 'Country or region',
   addressLine: 'Address',
   city: 'City',

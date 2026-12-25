@@ -175,6 +175,9 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
                 {...(request.options.expectedInvoiceId === undefined
                   ? {}
                   : { expectedInvoiceId: request.options.expectedInvoiceId })}
+                {...(request.options.expectedReturnState === undefined
+                  ? {}
+                  : { expectedReturnState: request.options.expectedReturnState })}
                 {...(request.options.loadErrorMessage === undefined
                   ? {}
                   : { loadErrorMessage: request.options.loadErrorMessage })}

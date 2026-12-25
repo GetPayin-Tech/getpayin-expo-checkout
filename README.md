@@ -67,7 +67,10 @@ if (result.status === 'paid') {
 than passing `null` or an empty value, which are refused with `GetPayInConfigError`. Taken
 as "not given" they would accept a paid link for any invoice. A `not_paid` the package
 decided for itself carries a `code`, which a genuine decline does not; see
-[Taking payments](docs/taking-payments.md#code-on-a-not_paid).
+[Taking payments](docs/taking-payments.md#code-on-a-not_paid). Pass `expectedReturnState`
+as well, with the `return_state` your server sent on `/init`, to have the app refuse a
+link it did not ask for; see
+[Refusing a link your app did not ask for](docs/taking-payments.md#refusing-a-link-your-app-did-not-ask-for).
 
 > **The result in the app is not proof of payment.** Your return scheme is public, so
 > anything on the phone can forge that link. Confirm the `invoice.paid` webhook on your

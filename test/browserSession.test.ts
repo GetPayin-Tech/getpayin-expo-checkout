@@ -269,3 +269,52 @@ describe('a checkout bound to its own invoice', () => {
     });
   });
 });
+
+describe('a checkout that expects a return state', () => {
+  const STATE = 'k3-9_Zq';
+  const EXPECTING: CheckoutRequest = {
+    checkoutUrl: 'https://pay.getpayin.com/checkout/abc?invoice_id=4512',
+    options: { returnUrl: RETURN_URL, expectedReturnState: STATE },
+  };
+
+  /*
+   * A page or app on the phone can open the return scheme with the right invoice and an
+   * outcome of its own. Only the real link carries the state, so the other one is passed
+   * over and the real one is still read.
+   */
+  it('passes a link without the state over and still answers its own', async () => {
+    browser.openAuthSessionAsync.mockImplementation(async () => {
+      emit(`${RETURN_URL}?success=0&invoice_id=4512&message=Declined`);
+      emit(`${RETURN_URL}?success=1&invoice_id=4512&state=${STATE}`);
+      await wait(10);
+
+      return { type: 'dismiss' };
+    });
+
+    await expect(runBrowserCheckout(EXPECTING)).resolves.toMatchObject({
+      status: CheckoutStatus.Paid,
+    });
+  });
+
+  it('passes over a sheet URL carrying another state', async () => {
+    browser.openAuthSessionAsync.mockResolvedValue({
+      type: 'success',
+      url: `${RETURN_URL}?success=1&invoice_id=4512&state=guess`,
+    });
+
+    await expect(runBrowserCheckout(EXPECTING)).resolves.toMatchObject({
+      code: CheckoutResultCode.OutcomeUnknown,
+    });
+  });
+
+  it('takes a sheet URL carrying the state', async () => {
+    browser.openAuthSessionAsync.mockResolvedValue({
+      type: 'success',
+      url: `${RETURN_URL}?success=1&invoice_id=4512&state=${STATE}`,
+    });
+
+    await expect(runBrowserCheckout(EXPECTING)).resolves.toMatchObject({
+      status: CheckoutStatus.Paid,
+    });
+  });
+});

@@ -23,7 +23,7 @@ export const WALLET_UNAVAILABLE_FRAGMENT = 'paylink-wallet-unavailable';
 /**
  * The fragment the wallet page sets while the issuer's 3-D Secure check is up.
  *
- * PayLink's SDK draws the check over the whole page, and the wallet row is a button's
+ * GetPayIn's SDK draws the check over the whole page, and the wallet row is a button's
  * height, so the host gives the page room for it until the check has gone.
  */
 export const WALLET_CHALLENGE_FRAGMENT = 'paylink-challenge';
@@ -36,7 +36,15 @@ export const WALLET_CHALLENGE_FRAGMENT = 'paylink-challenge';
 export const WALLET_CHALLENGE_ENDED_FRAGMENT = 'paylink-challenge-ended';
 
 /**
- * Where PayLink at `host` serves its SDK, for a page that should load it from there.
+ * The fragment the wallet page sets when the bank has not answered its charge.
+ *
+ * The payment may still go through, so the host reports it as held rather than as a decline,
+ * and never offers the payer another way to pay it.
+ */
+export const WALLET_PENDING_FRAGMENT = 'paylink-pending';
+
+/**
+ * Where GetPayIn at `host` serves its SDK, for a page that should load it from there.
  *
  * A closing slash on the host is dropped, so the address is the one `/init` reports and
  * the page's check of it matches.
@@ -48,7 +56,7 @@ export function paylinkSdkUrl(host: string): string {
 /**
  * `url` as the page compares it: its origin and path, without the query.
  *
- * The same reading the browser gives `origin + pathname`, so a PayLink that adds a query
+ * The same reading the browser gives `origin + pathname`, so a GetPayIn that adds a query
  * to its SDK address still matches. Text with no web origin, such as the placeholder in
  * the committed copy of the page, is written in as it stands.
  */
@@ -81,11 +89,11 @@ function normalPath(path: string): string {
 
 /** What the page is built for. */
 export interface FieldsPageOptions {
-  /** Where the PayLink this page's payments belong to serves its SDK. */
+  /** Where the GetPayIn this page's payments belong to serves its SDK. */
   readonly sdkUrl: string;
 
   /**
-   * Every other PayLink whose wallet payments this page takes.
+   * Every other GetPayIn whose wallet payments this page takes.
    *
    * The wallet button reads its configuration from the page's own link, and anyone can
    * send a payer a link to your page, so the page loads an SDK a link names only when it
@@ -99,7 +107,7 @@ export interface FieldsPageOptions {
 }
 
 /**
- * Builds the page that hosts PayLink's card fields.
+ * Builds the page that hosts GetPayIn's card fields.
  *
  * **You host this file yourself**, on the origin registered on your integration, over
  * HTTPS. That is not a formality: the origin is baked into the capture context CyberSource
@@ -113,7 +121,7 @@ export interface FieldsPageOptions {
  * Apple Pay), so there the token arrives in the fragment, which browsers do not send.
  *
  * Everything it does, it does through PayLink: the SDK comes from `sdkUrl`, the capture
- * context, payer authentication and the charge are PayLink's endpoints, and the card
+ * context, payer authentication and the charge are GetPayIn's endpoints, and the card
  * iframes are the gateway's own. Nothing here talks to a gateway directly.
  */
 export function buildFieldsPageHtml(options: FieldsPageOptions): string {
@@ -126,6 +134,7 @@ export function buildFieldsPageHtml(options: FieldsPageOptions): string {
   const unavailable = JSON.stringify(WALLET_UNAVAILABLE_FRAGMENT);
   const challenge = JSON.stringify(WALLET_CHALLENGE_FRAGMENT);
   const challengeEnded = JSON.stringify(WALLET_CHALLENGE_ENDED_FRAGMENT);
+  const pending = JSON.stringify(WALLET_PENDING_FRAGMENT);
 
   return `<!doctype html>
 <html lang="en">
@@ -167,12 +176,12 @@ export function buildFieldsPageHtml(options: FieldsPageOptions): string {
   .mark[hidden] { display: none; }
   .hint { width: 34px; height: 23px; display: block; }
   /* The gateway's wallet widget renders its own launchers at its own size. These are the
-     same rules PayLink's own checkout puts around it, so the button is one row of this
+     same rules GetPayIn's own checkout puts around it, so the button is one row of this
      form rather than a panel sitting on top of one. */
-  /* PayLink's SDK writes this row, wording and all, so that it can evidence what the payer
+  /* GetPayIn's SDK writes this row, wording and all, so that it can evidence what the payer
      agreed to. The page says where it sits and how much room it gets, never what it says.
 
-     Newer SDKs frame a document PayLink serves rather than writing the row into this page,
+     Newer SDKs frame a document GetPayIn serves rather than writing the row into this page,
      which is what lets it stand as evidence: a page around it can hide the frame, but it
      cannot tick it. So the container is a plain block that the frame fills, and grows with
      it: wording that wraps to a second line in another language has to be readable, because
@@ -225,6 +234,7 @@ export function buildFieldsPageHtml(options: FieldsPageOptions): string {
   var UNAVAILABLE = ${unavailable};
   var CHALLENGE = ${challenge};
   var CHALLENGE_ENDED = ${challengeEnded};
+  var PENDING = ${pending};
   var fields = null;
   var started = false;
   var loading = null;
@@ -261,13 +271,23 @@ export function buildFieldsPageHtml(options: FieldsPageOptions): string {
   }
 
   /*
+   * A charge the bank has not answered may still go through. The wallet page has no channel
+   * to say so on, so it says it on its own address, and the host holds the payment as
+   * unsettled instead of reading the return link as a decline.
+   */
+  function walletPending() {
+    challengeShown = false;
+    window.location.hash = PENDING;
+  }
+
+  /*
    * The key the host handed this page when it started the fields. Every message carries it:
    * the channel is open to every frame on this page, and only this page was handed the key,
    * so the host takes a message only when it has it.
    */
   var pageKey = null;
 
-  /* The consent row is the only row whose height the host cannot know: PayLink frames it,
+  /* The consent row is the only row whose height the host cannot know: GetPayIn frames it,
      and wording that wraps -- as it does in Arabic -- makes it taller than a row. The box
      the host draws is a fixed height, so a row that grew without saying so would have its
      tick below the fold of a web view nobody can scroll to. */
@@ -316,21 +336,23 @@ export function buildFieldsPageHtml(options: FieldsPageOptions): string {
 
     post(failure);
 
-    if (inWallet) {
+    if (inWallet && failure.code === 'payment_pending') {
+      walletPending();
+    } else if (inWallet) {
       walletUnavailable();
       walletChallengeEnded();
     }
   }
 
   /**
-   * Loads PayLink's SDK, from wherever this payment's PayLink serves it.
+   * Loads GetPayIn's SDK, from wherever this payment's GetPayIn serves it.
    *
    * Fetched rather than written into the page because the page is hosted once and a payment
-   * knows which PayLink it belongs to: a page pinned to one environment, paid with a token
+   * knows which GetPayIn it belongs to: a page pinned to one environment, paid with a token
    * minted on another, fails with an error naming the wrong system. The host says which,
    * and the address it came from is the one that minted the token.
    *
-   * Your Content Security Policy has to allow script from every PayLink you take payments
+   * Your Content Security Policy has to allow script from every GetPayIn you take payments
    * on. One load per page: a second call waits on the first.
    */
   function loadSdk(url) {
@@ -356,7 +378,7 @@ export function buildFieldsPageHtml(options: FieldsPageOptions): string {
    * The SDK address a link names, when it is one this page was made for, or null.
    *
    * Anyone can send a payer a link to this page, and a script loaded from it runs as your
-   * site. Compared by origin and path, so a query the PayLink adds does not matter.
+   * site. Compared by origin and path, so a query the GetPayIn adds does not matter.
    */
   function knownSdk(url) {
     try {
@@ -513,6 +535,8 @@ export function buildFieldsPageHtml(options: FieldsPageOptions): string {
    */
   function relayWalletOutcome(instance) {
     function go(result) {
+      if (result && result.pending) { walletPending(); return; }
+
       if (result && result.returnUrl) { window.location.href = result.returnUrl; }
     }
 
@@ -610,6 +634,7 @@ export function buildFieldsPageHtml(options: FieldsPageOptions): string {
           invoiceId: result.invoiceId,
           paidStatus: result.paidStatus,
           returnUrl: result.returnUrl,
+          pending: !!result.pending,
           attempt: asked.attempt
         });
       }).catch(function (error) { fail(error, asked.attempt); });

@@ -121,9 +121,9 @@ build fails if one appears.
 ## Reading the return link
 
 The link is read by exact field name (`success`, `invoice_id`, `invoice_status`,
-`message`), and the values are taken as sent. A link is refused outright when it repeats
-any field, or carries a name only a looser reader would take for one of those four
-(`Success`, `invoiceId`, `%73uccess`).
+`message`, `external_reference` and `state`), and the values are taken as sent. A link is
+refused outright when it repeats any field, or carries a name only a looser reader would
+take for one of those (`Success`, `invoiceId`, `%73uccess`).
 
 That keeps this reader and a server checking the link's `signature` from ever reading
 different values out of one link. A reader that folded case or took the first copy of a
@@ -135,12 +135,23 @@ A refused link is `not_paid` with `code: 'unreadable_return_link'`. A genuine de
 carries no code, which is how the two are told apart. The link's own message would not,
 because GetPayIn always sends one.
 
+**The app never checks a signature.** That takes your hash token, which must never be in an
+app, so the link's `signature` and `signature_v2` are for your server. `external_reference`
+is on the result for information only, and your server acts on the values its own
+verification returns. `return_state` is how the app does the part it can: it refuses a link
+that lacks a value only your server and the app know. See
+[Refusing a link your app did not ask for](taking-payments.md#refusing-a-link-your-app-did-not-ask-for).
+
 ## What is out of scope
 
-1. **Forging the exact return link.** An attacker who opens your app with a correctly
-   shaped link naming the right invoice at the right moment can make the app _display_ a
-   success. They cannot make your server believe it. This is why the webhook check is not
-   optional.
+1. **A return link that looks right.** A correctly shaped link naming the right invoice
+   can make the app _display_ a result without a payment behind it. Your server is never
+   told it was paid by that link. This is why the webhook check is not optional.
+   `expectedReturnState` narrows this: with it set, the app refuses a link that does not
+   carry the `return_state` your server sent on `/init`, or put on a saved card's challenge
+   links. It is a shared value, not a signature, and it stops protecting you if it leaks,
+   for example into a screen recording or a log. Your server's check is still the one that
+   counts.
 2. **A compromised device.** Root, a malicious keyboard, screen recording. Nothing a
    payment SDK does survives that.
 3. **Your own deep-link routes.** The package refuses to hand your scheme back to the OS

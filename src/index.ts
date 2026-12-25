@@ -68,15 +68,23 @@ export {
   cardBrandFromName,
   cardBrandLabel,
   hasCardExpired,
+  needsAuthentication,
   walletForPlatform,
 } from './sheet/savedCard';
-export type { CardBrandName, PaymentWalletName, SavedCard } from './sheet/savedCard';
+export type {
+  CardBrandName,
+  PaymentWalletName,
+  SavedCard,
+  SavedCardAnswer,
+  SavedCardAuthentication,
+} from './sheet/savedCard';
 export { formatAmount } from './sheet/amount';
 export {
   FIELDS_CHANNEL_NAME,
   WALLET_CHALLENGE_ENDED_FRAGMENT,
   WALLET_CHALLENGE_FRAGMENT,
   WALLET_CHARGING_FRAGMENT,
+  WALLET_PENDING_FRAGMENT,
   WALLET_UNAVAILABLE_FRAGMENT,
   buildFieldsPageHtml,
   paylinkSdkUrl,
@@ -107,11 +115,15 @@ export {
   chargeIsOut,
   emptySheetState,
   isSettling,
+  pausedResult,
+  pendingResult,
   resultOfLeaving,
   savedCardWouldBeSecond,
+  stopResultFor,
   unconfirmedResult,
   verdictForFailure,
   verdictForResult,
+  verdictForSavedCard,
   walletShown,
 } from './sheet/paymentSheetState';
 export type { PaymentSheetState, SheetVerdict } from './sheet/paymentSheetState';
@@ -141,14 +153,17 @@ export {
 
 export { settlePaidClaim } from './core/returnUrl';
 export {
+  RETURN_STATE_PATTERN,
   invoiceBoundTo,
   invoiceIdInCheckoutUrl,
   matchesReturnUrl,
   readCheckoutResult,
   readReturnClaim,
   readReturnInvoiceId,
+  readReturnState,
   resolveReturn,
   returnLinkAnswers,
+  returnStateMatches,
 } from './core/returnUrl';
 export type { ReturnResolution } from './core/returnUrl';
 export { resolvePresentation } from './core/presentation';

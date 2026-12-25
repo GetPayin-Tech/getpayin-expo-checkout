@@ -36,6 +36,18 @@ export type CheckoutStatusName = (typeof CheckoutStatus)[keyof typeof CheckoutSt
  * `checkout_unavailable` means the checkout could not be shown at all, so the payer never
  * got to pay. Only the payment sheet reports it, and only with its fallback to the hosted
  * checkout turned off: nothing was charged and nothing was declined.
+ *
+ * `wrong_return_state` means the link did not carry the `return_state` the checkout was
+ * opened with, so it is not this checkout's answer. Like `wrong_invoice`, it is no reason to
+ * ask for payment again before the invoice has been checked on your server.
+ *
+ * `payment_pending` means the bank has not answered yet, so the payment may still go
+ * through. Only the payment sheet reports it. Do not take payment again: wait for the
+ * `invoice.paid` webhook, or read the invoice on your server, until it is settled.
+ *
+ * `card_acceptance_paused` means card payments are paused for this merchant, so nothing was
+ * charged. Only the payment sheet reports it. The hosted checkout is paused too, so offering
+ * it would only send the payer to the same refusal.
  */
 export const CheckoutResultCode = {
   UnreadableReturnLink: 'unreadable_return_link',
@@ -43,6 +55,9 @@ export const CheckoutResultCode = {
   UnexpectedInvoiceStatus: 'unexpected_invoice_status',
   OutcomeUnknown: 'outcome_unknown',
   CheckoutUnavailable: 'checkout_unavailable',
+  WrongReturnState: 'wrong_return_state',
+  PaymentPending: 'payment_pending',
+  CardAcceptancePaused: 'card_acceptance_paused',
 } as const;
 
 /** Union of the {@link CheckoutResultCode} values. */
@@ -67,6 +82,16 @@ export interface CheckoutResult {
    * order to fulfil. Absent when the link did not carry the field.
    */
   readonly invoiceStatus?: string;
+
+  /**
+   * The `external_reference` your server sent on `/init`, as the return link carried it.
+   *
+   * Information only. It is signed, but this package cannot check a signature: that takes
+   * your hash token, which must never be in an app. Your server verifies the link with the
+   * server SDK's `returnLinks.verify` and acts only on the values that returns, never on
+   * this one. Absent when the link carried none.
+   */
+  readonly externalReference?: string;
 
   /** Why this is not a `paid`, when the reason is worth branching on. */
   readonly code?: CheckoutResultCodeName;
@@ -127,6 +152,22 @@ export interface CheckoutOptions {
    * sends the invoice id.
    */
   readonly expectedInvoiceId?: string | number;
+
+  /**
+   * The `return_state` your server sent on `/init`, as your server passed it to the app.
+   *
+   * The server copies it into the return link as `state`. Any app or web page on the phone
+   * can open your return scheme with whatever it likes, and the app cannot check a
+   * signature, so a value only your server and this app know is what lets the app refuse a
+   * link it did not ask for. With this set, a link whose `state` differs, or that carries
+   * none, is passed over and the checkout goes on waiting for its own.
+   *
+   * 1 to 128 letters, digits, `-` and `_`, which is the only thing the server accepts.
+   * Anything else is refused with `GetPayInConfigError`. Make it unguessable, and send the
+   * same value on `/init`: a checkout expecting a state the link never carries waits for a
+   * link that does not come.
+   */
+  readonly expectedReturnState?: string;
 
   /** Overrides the presentation rule. Intended for tests and for diagnosing a build. */
   readonly presentation?: CheckoutPresentation;

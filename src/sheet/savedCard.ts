@@ -1,3 +1,5 @@
+import type { CheckoutResult } from '../types';
+
 /** The card networks the sheet draws a logo for. */
 export const CardBrand = {
   Visa: 'visa',
@@ -83,6 +85,47 @@ export interface SavedCard {
   readonly label?: string;
 }
 
+/**
+ * What `chargeSavedCard` answers when the issuer wants to challenge the payer before it will
+ * charge the card.
+ *
+ * Your server gets this from GetPayIn as a `202` with `requires_authentication`. Nothing has
+ * been charged yet, and the sheet cannot finish it alone: it shows the page and your server
+ * completes the authentication afterwards with `tokens/authentication/complete`.
+ *
+ * `stepUpUrl` is a page of **your** server that puts the issuer's form in front of the payer.
+ * The issuer only renders its form for a POST that carries the access token GetPayIn answered
+ * with, and that token must stay on your server, so the page is the one that makes the POST.
+ * Your server then completes the authentication and sends the payer on to your return link,
+ * carrying the same invoice id.
+ */
+export interface SavedCardAuthentication {
+  /** Marks this answer as a request for the issuer's check, rather than a result. */
+  readonly requiresAuthentication: true;
+
+  /** The page of your server that shows the issuer's check. An `http(s)` address. */
+  readonly stepUpUrl: string;
+
+  /**
+   * The invoice the charge made, as `202` reported it.
+   *
+   * The challenge answers on a return link, and this is what ties the link to this charge:
+   * a link naming another invoice, or none, is passed over and the sheet goes on waiting.
+   */
+  readonly invoiceId: string | number;
+
+  /** The `return_state` that charge was started with, when it was started with one. */
+  readonly returnState?: string;
+}
+
+/** What `chargeSavedCard` may answer: a result, or a request to show the issuer's check. */
+export type SavedCardAnswer = CheckoutResult | SavedCardAuthentication;
+
+/** True when `answer` asks the sheet to show the issuer's check instead of settling. */
+export function needsAuthentication(answer: SavedCardAnswer): answer is SavedCardAuthentication {
+  return 'requiresAuthentication' in answer && answer.requiresAuthentication === true;
+}
+
 /** True when the card can no longer be charged, so the sheet can grey it out. */
 export function hasCardExpired(card: SavedCard, now = new Date()): boolean {
   const { expiryMonth: month, expiryYear: year } = card;
@@ -101,7 +144,7 @@ export function hasCardExpired(card: SavedCard, now = new Date()): boolean {
  * A wallet the sheet can offer.
  *
  * One per payment: a charge is booked under the first wallet its capture context offered,
- * not the one the payer picked, so PayLink refuses a context that carries two.
+ * not the one the payer picked, so GetPayIn refuses a context that carries two.
  */
 export const PaymentWallet = {
   /** Apple Pay. Needs your origin verified with Apple before it renders. */

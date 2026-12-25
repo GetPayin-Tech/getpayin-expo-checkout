@@ -52,7 +52,7 @@ type ShouldStartLoadRequest = WebViewNavigation & { readonly isTopFrame?: boolea
  * Nothing is injected into the page and no page-to-app messaging is registered, because
  * WebKit turns Apple Pay off on any page the host app has added scripts to.
  *
- * An unusable `checkoutUrl`, `returnUrl` or `expectedInvoiceId` is reported through
+ * An unusable `checkoutUrl`, `returnUrl`, `expectedInvoiceId` or `expectedReturnState` is reported through
  * `onLoadError` rather than thrown (see `buildCheckoutSource`). They arrive from a server at
  * runtime, and a bad one should not take the screen down with it.
  */
@@ -61,6 +61,7 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
     checkoutUrl,
     returnUrl,
     expectedInvoiceId,
+    expectedReturnState,
     loadErrorMessage,
     linkErrorMessage,
     onComplete,
@@ -108,8 +109,8 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
 
   /** One object per checkout, which is what the navigation handler is keyed to. */
   const session = useMemo<CheckoutSource>(
-    () => buildCheckoutSource(checkoutUrl, returnUrl, expectedInvoiceId),
-    [checkoutUrl, returnUrl, expectedInvoiceId],
+    () => buildCheckoutSource(checkoutUrl, returnUrl, expectedInvoiceId, expectedReturnState),
+    [checkoutUrl, returnUrl, expectedInvoiceId, expectedReturnState],
   );
 
   const platformProps = useMemo(() => buildCheckoutWebViewProps(Platform.OS), []);
@@ -196,6 +197,9 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
           ...(session.expectedInvoiceId === undefined
             ? {}
             : { expectedInvoiceId: session.expectedInvoiceId }),
+          ...(session.expectedReturnState === undefined
+            ? {}
+            : { expectedReturnState: session.expectedReturnState }),
           ownSchemes,
           onComplete: (result) => latest.current.onComplete(result),
           onPassedOver: () => latest.current.onPassedOver?.(),

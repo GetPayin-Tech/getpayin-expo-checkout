@@ -1,8 +1,7 @@
-import type { CheckoutResult } from '../types';
 import type { BillingCountry } from './billingCountries';
 import type { PayLinkFieldsSession } from './fieldsSession';
 import type { FieldsError } from './fieldsProtocol';
-import type { PaymentWalletName, SavedCard } from './savedCard';
+import type { PaymentWalletName, SavedCard, SavedCardAnswer } from './savedCard';
 import type { PaymentSheetStrings } from './sheetStrings';
 import type { PaymentSheetStyle } from './sheetStyle';
 
@@ -43,7 +42,7 @@ export interface PaymentSheetConfiguration {
   /**
    * Whether the payer is asked to keep the card for next time, while paying with it.
    *
-   * PayLink's own SDK draws that row and owns its wording, because the card networks want
+   * GetPayIn's own SDK draws that row and owns its wording, because the card networks want
    * explicit agreement before a credential is stored and only the party that showed the
    * words can evidence what was agreed to. The sheet gives it a place in the card box.
    */
@@ -51,6 +50,17 @@ export interface PaymentSheetConfiguration {
 
   /** A result naming another invoice is refused. Left out, the session's invoice is used. */
   readonly expectedInvoiceId?: string | number;
+
+  /**
+   * The `return_state` your server sent on `/init`, as your server passed it to the app.
+   *
+   * It comes back on the return link as `state`. A link that does not carry it, a wallet's
+   * or a card's, is refused: any app or page on the phone can open your return scheme with
+   * the right invoice and an outcome of its own, and only your server and this app know the
+   * state. 1 to 128 letters, digits, `-` and `_`; anything else is refused with
+   * `GetPayInConfigError`. Send the same value on `/init`.
+   */
+  readonly expectedReturnState?: string;
 
   /** What the pay button says until the gateway has priced the payment. */
   readonly amountLabel?: string;
@@ -62,13 +72,22 @@ export interface PaymentSheetConfiguration {
   readonly savedCards?: readonly SavedCard[];
 
   /**
-   * Charges a vaulted card. Your server's call; it may open the issuer's challenge itself.
+   * Charges a vaulted card. Your server's call.
+   *
+   * Answer with a `CheckoutResult` once the charge has an outcome. When the issuer wants to
+   * challenge the payer, GetPayIn answers your server with a `202`, and you answer with a
+   * `SavedCardAuthentication` instead: the sheet shows the page it names in its own web
+   * view, and ends with the result the page's return link carries. Your server completes the
+   * authentication with `tokens/authentication/complete` before it sends the payer on.
+   *
+   * A payment your own server holds, because it may still go through, is
+   * `{ status: 'not_paid', code: 'payment_pending' }`: the sheet does not offer another card.
    *
    * A rejection is never offered to the payer as a decline: your server may have charged
    * the card and then lost the answer, and "try another card" is how one payment becomes
    * two. The sheet settles with `outcome_unknown` instead.
    */
-  readonly chargeSavedCard?: (card: SavedCard) => Promise<CheckoutResult>;
+  readonly chargeSavedCard?: (card: SavedCard) => Promise<SavedCardAnswer>;
 
   /** Extra schemes the wallet surface should refuse, on top of the app's own. */
   readonly ownSchemes?: readonly string[];

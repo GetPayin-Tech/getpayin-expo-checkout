@@ -4,6 +4,65 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-25
+
+### Breaking
+
+- `CheckoutResultCode` has three new values: `wrong_return_state`, `payment_pending` and
+  `card_acceptance_paused`. A `switch` over `result.code` that is exhaustive, or that treats
+  every code it does not know as "check the invoice", needs a case for each. Of the three,
+  `card_acceptance_paused` is the only one where nothing was charged.
+- `FieldsFailure` has three new values: `payment_pending`, `payment_refused` and
+  `card_acceptance_paused`. Before, each was read as `unknown`, which handed the payer to
+  the hosted checkout. Now `payment_pending` and `card_acceptance_paused` end the sheet
+  without a hand-over (`sendsPayerToHostedCheckout` is false for both, and
+  `isFatalFieldsFailure` is true for both), and `payment_refused` is a retry on the same form.
+- A charge the bank has not answered is no longer reported as a decline the payer can retry.
+  The fields page now forwards `pending`, and the sheet ends with `payment_pending` and
+  tells the payer not to pay again. Host the new `docs/paylink-fields.html`: a page copied
+  from 0.2.0 never sends it, so the sheet cannot tell. A wallet payment held the same way
+  ends the same way.
+- `chargeSavedCard` is typed to return `SavedCardAnswer`, a `CheckoutResult` or a
+  `SavedCardAuthentication`. A function that returns a `CheckoutResult` still compiles. Code
+  that calls the configuration's `chargeSavedCard` itself now has to tell the two apart,
+  with `needsAuthentication`.
+- `WalletSurfaceController` reads a new mark, `paylink-pending`, off the wallet page's
+  address. The wallet page you host has to be the 0.3.0 one for a held wallet payment to be
+  reported.
+
+### Added
+
+- `expectedReturnState`, on `GetPayInCheckout.open`, `saveCard`, `GetPayInCheckoutView` and
+  `PaymentSheetConfiguration`. Pass the `return_state` your server sent on `/init`: a return
+  link whose `state` differs, or that carries none, is passed over, and a paid claim read
+  from one is `not_paid` with `wrong_return_state`. A value that is not 1 to 128 letters,
+  digits, `-` and `_` is refused with `GetPayInConfigError`. `readReturnState`,
+  `returnStateMatches` and `RETURN_STATE_PATTERN` come with it, and `returnLinkAnswers`,
+  `resolveReturn`, `settlePaidClaim`, `readCardSave` and `cardSaveFromCheckout` take the
+  state too.
+- `externalReference` on `CheckoutResult` and `CardSaveResult`: the `external_reference` the
+  return link carried, for information only. The app cannot check a signature, so your
+  server verifies the link and acts only on the values that returns.
+- `SavedCardAuthentication`, `SavedCardAnswer` and `needsAuthentication`: a saved card's
+  charge can answer that the issuer wants to challenge the payer, with the page of your
+  server that shows the check. The sheet shows it in its own web view, bound to the invoice
+  the charge made, and ends with the result the return link carries.
+- `payment_pending`, `payment_refused` and `card_acceptance_paused` in the sheet's state
+  machine, with `pendingResult`, `pausedResult`, `stopResultFor` and `verdictForSavedCard`,
+  and two new strings, `paymentPending` and `cardPaymentsPaused`.
+- `WALLET_PENDING_FRAGMENT`, and `pending` on `FieldsPayment`.
+
+### Changed
+
+- `docs/paylink-fields.html` forwards `pending` on a charge, and marks a held wallet charge
+  on its own address. It is still byte-identical to the page the Flutter package ships.
+- The documentation lists every field of the return link and which of them are signed, says
+  that keeping a card from a hosted fields payment needs `tokenize` and
+  `tokenization_consent_text` on `/init`, calls the consent wording GetPayIn's own, and
+  explains what `expectedReturnState` does and does not protect against.
+- The sheet shows a saved card's failure on the card list, where before it was only shown on
+  the card form.
+
 ## [0.2.0] - 2026-11-30
 
 ### Added
@@ -16,7 +75,7 @@ All notable changes to this package are documented here. The format follows
   `successPause` says how long it tells the payer the payment went through before closing.
 - The payment sheet's core, with no component behind any of it: `fieldsSessionFromInit`
   and `PayLinkFieldsSession` for the `mode: "fields"` block `/init` answers with,
-  `FieldsFailure` for every code PayLink's fields report, `parseFieldsEvent` and the
+  `FieldsFailure` for every code GetPayIn's fields report, `parseFieldsEvent` and the
   commands that drive the card page, `applyFieldsEvent` for what each of those messages
   means to the box, `resultFromPayment` for turning a charge into a result by the rules
   every paid claim goes through, `SavedCard`, `PaymentWallet`, `BillingDetails` and
@@ -28,7 +87,7 @@ All notable changes to this package are documented here. The format follows
   package ships, so one hosted page serves an app built with either, and a test pins the
   committed copy to the builder. `walletPageUrl` and `paylinkSdkUrl` come with it.
 - `CardFieldsController`, which drives that page: it starts the fields, charges the card,
-  and reports what PayLink said. It reaches the page through one `run` function rather
+  and reports what GetPayIn said. It reaches the page through one `run` function rather
   than a web view, so every rule it holds to is testable without a phone. `fieldsChannelShim`
   is what lets the page post to a React Native web view without changing a byte of it.
 

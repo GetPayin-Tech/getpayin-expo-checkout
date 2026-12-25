@@ -76,8 +76,10 @@ function withGrace(promise: Promise<CheckoutResult>): Promise<CheckoutResult | u
 export async function runBrowserCheckout(request: CheckoutRequest): Promise<CheckoutResult> {
   const { checkoutUrl, options } = request;
   const bound = invoiceBoundTo(options.expectedInvoiceId, checkoutUrl);
+  const state = options.expectedReturnState;
   const resolution: ReturnResolution = {
     ...(bound === undefined ? {} : { expectedInvoiceId: bound }),
+    ...(state === undefined ? {} : { expectedReturnState: state }),
   };
   const deferred = createDeferred<CheckoutResult>();
   let watcher: DeepLinkWatcher | undefined;
@@ -88,7 +90,7 @@ export async function runBrowserCheckout(request: CheckoutRequest): Promise<Chec
    * reused: this checkout is still waiting for its own link, and the next one may be it.
    */
   const onLink = (url: string): void => {
-    if (!returnLinkAnswers(url, bound)) {
+    if (!returnLinkAnswers(url, bound, state)) {
       passedOver = true;
       watcher?.stop();
       watcher = watchForReturnUrl(options.returnUrl, onLink);
@@ -109,7 +111,7 @@ export async function runBrowserCheckout(request: CheckoutRequest): Promise<Chec
       typeof session.url === 'string' &&
       matchesReturnUrl(session.url, options.returnUrl)
     ) {
-      if (returnLinkAnswers(session.url, bound)) {
+      if (returnLinkAnswers(session.url, bound, state)) {
         deferred.resolve(resolveReturn(session.url, resolution));
       } else {
         passedOver = true;
