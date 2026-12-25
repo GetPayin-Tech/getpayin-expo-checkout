@@ -272,7 +272,9 @@ await GetPayInPaymentSheet.show({
 ```
 
 `chargeSavedCard` returns a `CheckoutResult`, the same shape as everything else, or a
-request to show the issuer's check (below).
+request to show the issuer's check (below). Map your server's answer into one of those:
+a result whose `status` is not `paid`, `not_paid` or `cancelled`, such as your server's
+own body forwarded as it stands, is not read, and the sheet settles with `outcome_unknown`.
 
 **If the issuer wants to challenge the payer**, GetPayIn answers your server's charge with a
 `202`: `requires_authentication`, a `step_up_url` and an `access_token`. Nothing has been

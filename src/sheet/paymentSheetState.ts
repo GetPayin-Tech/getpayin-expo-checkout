@@ -395,9 +395,33 @@ export function verdictForResult(
 }
 
 /**
+ * Whether a saved card's answer is one the sheet can read: a request for the issuer's check,
+ * or a result whose `status` is `paid`, `not_paid` or `cancelled`.
+ *
+ * The answer comes from the integrator's own function, typed but not checked, and it is
+ * easy to forward a server's body as it stands, with its own `status` in its own words.
+ * Settled as it is, that would end the sheet with a result that has no status the app can
+ * act on.
+ */
+function isKnownAnswer(answer: SavedCardAnswer): boolean {
+  if (typeof answer !== 'object' || answer === null) {
+    return false;
+  }
+
+  return (
+    needsAuthentication(answer) ||
+    answer.status === CheckoutStatus.Paid ||
+    answer.status === CheckoutStatus.NotPaid ||
+    answer.status === CheckoutStatus.Cancelled
+  );
+}
+
+/**
  * What a saved card's answer means for the sheet.
  *
- * A result is read as every other is. A request for the issuer's check is shown, bound to
+ * An answer that is neither a request for the check nor a result with a known `status` is
+ * unconfirmed: the charge is alive on the merchant's server, as it is for any answer the
+ * sheet cannot read. A result is read as every other is. A request for the issuer's check is shown, bound to
  * the invoice the charge made, which is the only thing that ties the return link the check
  * ends on to this charge. One the sheet cannot show (no invoice to bind to, an address that
  * is not `https:`, a return state the server would never have sent) is unconfirmed: the
@@ -412,6 +436,10 @@ export function verdictForSavedCard(
   answer: SavedCardAnswer,
   strings: PaymentSheetStrings = {},
 ): SheetVerdict {
+  if (!isKnownAnswer(answer)) {
+    return { act: 'settle', result: unconfirmedResult(strings) };
+  }
+
   if (!needsAuthentication(answer)) {
     return verdictForResult(state, answer, strings);
   }

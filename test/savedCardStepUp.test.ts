@@ -137,3 +137,51 @@ describe('a step-up address that is not https', () => {
     ).toMatchObject({ act: 'stepUp' });
   });
 });
+
+/**
+ * `chargeSavedCard` is the integrator's own function, so what it returns is typed and not
+ * checked. A server's body forwarded as it stands has a `status` in the server's words, and
+ * a result the app cannot act on must not end the sheet as if it were an answer.
+ */
+describe('a saved card answer the sheet cannot read', () => {
+  it.each([
+    ['a status in the server’s own words', { status: 'PAID', invoice_id: 4512 }],
+    ['a status the package does not know', { status: 'declined' }],
+    ['no status at all', { invoiceId: '4512' }],
+    ['a status that is not text', { status: 1 }],
+    ['an empty answer', {}],
+  ])('is unconfirmed with %s', (_label, answer) => {
+    expect(verdictForSavedCard(sheet(), answer as unknown as SavedCardAnswer)).toEqual({
+      act: 'settle',
+      result: unconfirmedResult(),
+    });
+  });
+
+  it.each([
+    ['nothing', undefined],
+    ['null', null],
+    ['text', 'paid'],
+  ])('is unconfirmed when it is %s', (_label, answer) => {
+    expect(verdictForSavedCard(sheet(), answer as unknown as SavedCardAnswer)).toEqual({
+      act: 'settle',
+      result: unconfirmedResult(),
+    });
+  });
+
+  it('says it in the words the integrator gave the sheet', () => {
+    expect(
+      verdictForSavedCard(sheet(), { status: 'nope' } as unknown as SavedCardAnswer, {
+        outcomeUnknown: 'Ask.',
+      }),
+    ).toMatchObject({ act: 'settle', result: { message: 'Ask.' } });
+  });
+
+  it.each([CheckoutStatus.Paid, CheckoutStatus.NotPaid, CheckoutStatus.Cancelled])(
+    'still reads a result whose status is %s',
+    (status) => {
+      expect(verdictForSavedCard(sheet(), { status, code: undefined })).toMatchObject({
+        act: expect.stringMatching(/settle|retry/),
+      });
+    },
+  );
+});
