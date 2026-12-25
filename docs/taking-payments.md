@@ -283,8 +283,8 @@ that gap with a value only your server and your app know.
 1. **Your server sends `return_state` on `/init`.** A random, unguessable value, 1 to 128
    letters, digits, `-` and `_`. GetPayIn keeps it on the invoice.
 2. **Your server hands the same value to the app**, alongside the `checkout_url`.
-3. **The app passes it as `expectedReturnState`**, to `open`, `saveCard`, the checkout view
-   or the payment sheet.
+3. **The app passes it as `expectedReturnState`**, to `open`, the checkout view or the
+   payment sheet. `saveCard` does not take it: `tokens/init` has no `return_state`.
 4. **GetPayIn copies it into the return link as `state`.** The link is only this checkout's
    answer if it carries the same value.
 

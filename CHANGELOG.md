@@ -32,14 +32,15 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
-- `expectedReturnState`, on `GetPayInCheckout.open`, `saveCard`, `GetPayInCheckoutView` and
+- `expectedReturnState`, on `GetPayInCheckout.open`, `GetPayInCheckoutView` and
   `PaymentSheetConfiguration`. Pass the `return_state` your server sent on `/init`: a return
   link whose `state` differs, or that carries none, is passed over, and a paid claim read
   from one is `not_paid` with `wrong_return_state`. A value that is not 1 to 128 letters,
   digits, `-` and `_` is refused with `GetPayInConfigError`. `readReturnState`,
   `returnStateMatches` and `RETURN_STATE_PATTERN` come with it, and `returnLinkAnswers`,
   `resolveReturn`, `settlePaidClaim`, `readCardSave` and `cardSaveFromCheckout` take the
-  state too.
+  state too. `saveCard` refuses it with `GetPayInConfigError`: `tokens/init` takes no
+  `return_state`, so a card save's return link never carries a `state`.
 - `externalReference` on `CheckoutResult` and `CardSaveResult`: the `external_reference` the
   return link carried, for information only. The app cannot check a signature, so your
   server verifies the link and acts only on the values that returns.

@@ -33,7 +33,10 @@ Every failure arrives as a rejection, so one `catch` covers them all.
 ## `GetPayInCheckout.saveCard(tokenizationUrl, options)`
 
 ```ts
-saveCard(tokenizationUrl: string, options: OpenCheckoutOptions): Promise<CardSaveResult>
+saveCard(
+  tokenizationUrl: string,
+  options: Omit<OpenCheckoutOptions, 'expectedReturnState'>,
+): Promise<CardSaveResult>
 ```
 
 Opens a hosted card tokenization and resolves once the payer has finished. Pass the
@@ -52,8 +55,9 @@ The token is not in the result and never reaches the app: it arrives on your ser
 the `card_token.created` webhook, which is also what makes the save real.
 
 `options.expectedInvoiceId` is the verification's own invoice. Left out, it is read off the
-`tokenization_url`, which names it. `options.expectedReturnState` is the `return_state` your
-server sent on `tokens/init`, and a link that does not carry it is not a save.
+`tokenization_url`, which names it. `saveCard` takes no `expectedReturnState`: `tokens/init`
+has no `return_state`, so the return link of a card save carries no `state` to match, and
+passing one is refused with `GetPayInConfigError`.
 
 ```ts
 const save = await GetPayInCheckout.saveCard(tokenizationUrl, {

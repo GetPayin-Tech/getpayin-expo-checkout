@@ -256,21 +256,16 @@ describe('GetPayInCheckout.saveCard', () => {
     expect(save.code).toBe(CheckoutResultCode.WrongInvoice);
   });
 
-  it('holds the save to the return state it was opened with', async () => {
-    registerPresenter(
-      (presenter = vi.fn(async () => ({
-        status: CheckoutStatus.Paid,
-        returnUrl: `${RETURN_URL}?success=1&invoice_id=4512&invoice_status=VOIDED&state=nope`,
-      }))),
-    );
+  it('refuses an expected return state before opening, as a card save never carries one', async () => {
+    registerPresenter((presenter = vi.fn()));
 
-    const save = await GetPayInCheckout.saveCard(
-      'https://pay.getpayin.com/tokenize/abc?invoice_id=4512',
-      { returnUrl: RETURN_URL, expectedReturnState: 'right_one' },
-    );
-
-    expect(save.status).toBe(CardSaveStatus.NotSaved);
-    expect(save.code).toBe(CheckoutResultCode.WrongReturnState);
+    await expect(
+      GetPayInCheckout.saveCard('https://pay.getpayin.com/tokenize/abc?invoice_id=4512', {
+        returnUrl: RETURN_URL,
+        expectedReturnState: 'right_one',
+      } as never),
+    ).rejects.toBeInstanceOf(GetPayInConfigError);
+    expect(presenter).not.toHaveBeenCalled();
   });
 
   it('refuses a tokenization URL the package would refuse as a checkout', async () => {

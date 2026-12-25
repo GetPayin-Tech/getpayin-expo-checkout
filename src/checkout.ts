@@ -11,7 +11,7 @@ import {
   assertExpectedReturnState,
   assertReturnUrl,
 } from './core/validate';
-import { GetPayInProviderMissingError } from './errors';
+import { GetPayInConfigError, GetPayInProviderMissingError } from './errors';
 import { runBrowserCheckout } from './sessions/browserSession';
 import { getPresenter } from './sessions/registry';
 import type {
@@ -91,12 +91,29 @@ export const GetPayInCheckout = {
    * `options.expectedInvoiceId` is the verification's own invoice. Left out, it is read
    * off the `tokenization_url`, which names it — `invoiceIdInCheckoutUrl` is the same
    * reader, for a server that wants it before the run.
+   *
+   * There is no `expectedReturnState` here. `tokens/init` takes no `return_state`, so the
+   * return link of a card save never carries a `state`, and an app that expected one
+   * would never see a save match. Giving it is refused.
+   *
+   * @throws {GetPayInConfigError} when `options.expectedReturnState` is given, as well as
+   *   everything `open` throws.
    */
-  async saveCard(tokenizationUrl: string, options: OpenCheckoutOptions): Promise<CardSaveResult> {
+  async saveCard(
+    tokenizationUrl: string,
+    options: Omit<OpenCheckoutOptions, 'expectedReturnState'>,
+  ): Promise<CardSaveResult> {
+    if ((options as OpenCheckoutOptions).expectedReturnState !== undefined) {
+      throw new GetPayInConfigError(
+        'saveCard does not take expectedReturnState: tokens/init has no return_state, so the ' +
+          'return link of a card save carries no state to match. Leave it out.',
+      );
+    }
+
     const checkout = await GetPayInCheckout.open(tokenizationUrl, options);
     const bound = invoiceBoundTo(options.expectedInvoiceId, tokenizationUrl);
 
-    return cardSaveFromCheckout(checkout, bound, options.expectedReturnState);
+    return cardSaveFromCheckout(checkout, bound);
   },
 
   /**
