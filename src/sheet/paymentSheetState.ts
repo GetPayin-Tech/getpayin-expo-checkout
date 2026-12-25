@@ -54,6 +54,9 @@ export interface PaymentSheetState {
   readonly answer?: CheckoutResult;
 }
 
+/** Everything the sheet knows that the card box does not. */
+export type SheetFlags = Omit<PaymentSheetState, 'card'>;
+
 /** A sheet that has just opened. */
 export function emptySheetState(card: CardFieldsSnapshot): PaymentSheetState {
   return {
@@ -472,6 +475,40 @@ function isKnownAnswer(answer: SavedCardAnswer): boolean {
     answer.status === CheckoutStatus.NotPaid ||
     answer.status === CheckoutStatus.Cancelled
   );
+}
+
+/**
+ * What the sheet knows once a saved card's charge has answered with `verdict`.
+ *
+ * The charge is no longer in flight, except when the answer is the issuer's check: nothing
+ * has been charged yet, but the payer is partway through paying that card, and the charge
+ * is alive on the merchant's server until the check ends. A flag cleared there would let
+ * the wallet, another saved card or the card form start a second payment under it.
+ */
+export function flagsAfterSavedCardVerdict(flags: SheetFlags, verdict: SheetVerdict): SheetFlags {
+  return { ...flags, chargingSavedCard: verdict.act === 'stepUp' };
+}
+
+/**
+ * What the sheet knows once the issuer's check for a saved card has ended with a result.
+ *
+ * The charge that was held in flight for the check is over, whichever way the check ended.
+ */
+export function flagsAfterStepUp(flags: SheetFlags): SheetFlags {
+  return { ...flags, chargingSavedCard: false };
+}
+
+/**
+ * What the sheet does when the wallet's page says the bank has not answered its charge.
+ *
+ * Read as any answer is: the payment may still go through, so it ends held, and after a
+ * wallet charge nobody was holding for it ends unconfirmed like every other answer.
+ */
+export function verdictForPending(
+  state: PaymentSheetState,
+  strings: PaymentSheetStrings = {},
+): SheetVerdict {
+  return verdictForResult(state, pendingResult(strings), strings);
 }
 
 /**

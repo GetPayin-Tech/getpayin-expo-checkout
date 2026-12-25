@@ -25,19 +25,21 @@ import { FieldsFailure } from '../sheet/fieldsSession';
 import {
   canPayByCard,
   emptySheetState,
+  flagsAfterSavedCardVerdict,
+  flagsAfterStepUp,
   isSettling,
-  pendingResult,
   resolveHeldFailure,
   resultOfLeaving,
   savedCardWouldBeSecond,
   unconfirmedResult,
   verdictForFailure,
+  verdictForPending,
   verdictForResult,
   verdictForSavedCard,
   verdictForWalletFailure,
   walletShown,
 } from '../sheet/paymentSheetState';
-import type { PaymentSheetState } from '../sheet/paymentSheetState';
+import type { PaymentSheetState, SheetFlags } from '../sheet/paymentSheetState';
 import { cardBrandLabel, hasCardExpired } from '../sheet/savedCard';
 import type { SavedCard, SavedCardAuthentication } from '../sheet/savedCard';
 import { sheetStrings } from '../sheet/sheetStrings';
@@ -74,9 +76,6 @@ const WALLET_GRACE = 15_000;
 
 /** How long the sheet says the payment went through before it closes. */
 const DEFAULT_SUCCESS_PAUSE = 1_200;
-
-/** Everything the sheet knows that the card box does not. */
-type SheetFlags = Omit<PaymentSheetState, 'card'>;
 
 /** A sheet that has just opened, before the box has said anything. */
 function sheetFlags(): SheetFlags {
@@ -332,10 +331,7 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
           config.strings,
         );
 
-        if (verdict.act !== 'stepUp') {
-          setFlags((was) => ({ ...was, chargingSavedCard: false }));
-        }
-
+        setFlags((was) => flagsAfterSavedCardVerdict(was, verdict));
         act(verdict, setError);
       } catch {
         /*
@@ -359,7 +355,7 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
     (result: CheckoutResult) => {
       setStepUp(undefined);
       setScreen('methods');
-      setFlags((was) => ({ ...was, chargingSavedCard: false }));
+      setFlags(flagsAfterStepUp);
       act(
         verdictForResult({ ...state, chargingSavedCard: false }, result, config.strings),
         setError,
@@ -507,12 +503,7 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
                 onComplete={(result) =>
                   act(verdictForResult(state, result, config.strings), setError)
                 }
-                onPending={() =>
-                  act(
-                    verdictForResult(state, pendingResult(config.strings), config.strings),
-                    setError,
-                  )
-                }
+                onPending={() => act(verdictForPending(state, config.strings), setError)}
                 onCharging={() => setFlags((was) => ({ ...was, walletCharging: true }))}
                 onChargingAfterLeaving={() => setFlags((was) => ({ ...was, walletStray: true }))}
                 onOutdated={() =>
