@@ -85,6 +85,14 @@ onHandover: (error) => console.log(error),
 
 Turn it back on before you ship. The fallback is what keeps a payer paying.
 
+## The sheet reports `page_outdated`
+
+The fields page you host is older than this package: it states no version, or a lower one
+than the package speaks, and the sheet refuses it before any charge rather than read a held
+payment as a decline. Copy `docs/paylink-fields.html` from the release your app depends on
+and host that file at `fieldsPageUrl`, then clear any cache in front of it. The card form
+and the wallet button are checked the same way.
+
 ## The payment sheet shows no saved cards
 
 The sheet does not fetch them. It shows what you pass in `savedCards`, and charges one

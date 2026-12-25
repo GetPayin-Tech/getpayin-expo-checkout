@@ -18,8 +18,10 @@ import type { BillingFields } from '../sheet/billingForm';
 import type { CardFieldsController } from '../sheet/cardFieldsController';
 import type { CardFieldsSnapshot } from '../sheet/cardFieldsSnapshot';
 import { emptySnapshot } from '../sheet/cardFieldsSnapshot';
+import { OUTDATED_PAGE_MESSAGE } from '../sheet/fieldsPage';
 import type { FieldsError, FieldsEvent, FieldsPayment } from '../sheet/fieldsProtocol';
 import { resultFromPayment } from '../sheet/fieldsProtocol';
+import { FieldsFailure } from '../sheet/fieldsSession';
 import {
   canPayByCard,
   emptySheetState,
@@ -32,6 +34,7 @@ import {
   verdictForFailure,
   verdictForResult,
   verdictForSavedCard,
+  verdictForWalletFailure,
   walletShown,
 } from '../sheet/paymentSheetState';
 import type { PaymentSheetState } from '../sheet/paymentSheetState';
@@ -279,19 +282,21 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
     [act, config.expectedInvoiceId, config.expectedReturnState, config.strings, state],
   );
 
+  const failureOptions = useMemo(
+    () => ({
+      ...(config.strings === undefined ? {} : { strings: config.strings }),
+      ...(config.fallBackToHostedCheckout === undefined
+        ? {}
+        : { fallBackToHostedCheckout: config.fallBackToHostedCheckout }),
+    }),
+    [config.strings, config.fallBackToHostedCheckout],
+  );
+
   const onFailure = useCallback(
     (failure: FieldsError) => {
-      act(
-        verdictForFailure(state, failure, {
-          ...(config.strings === undefined ? {} : { strings: config.strings }),
-          ...(config.fallBackToHostedCheckout === undefined
-            ? {}
-            : { fallBackToHostedCheckout: config.fallBackToHostedCheckout }),
-        }),
-        setError,
-      );
+      act(verdictForFailure(state, failure, failureOptions), setError);
     },
-    [act, config.strings, config.fallBackToHostedCheckout, state],
+    [act, failureOptions, state],
   );
 
   const onEvent = useCallback((event: FieldsEvent) => config.onDiagnostic?.(event.type), [config]);
@@ -506,6 +511,20 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
                 }
                 onCharging={() => setFlags((was) => ({ ...was, walletCharging: true }))}
                 onChargingAfterLeaving={() => setFlags((was) => ({ ...was, walletStray: true }))}
+                onOutdated={() =>
+                  act(
+                    verdictForWalletFailure(
+                      state,
+                      {
+                        type: 'error',
+                        failure: FieldsFailure.PageOutdated,
+                        message: OUTDATED_PAGE_MESSAGE,
+                      },
+                      failureOptions,
+                    ),
+                    setError,
+                  )
+                }
                 onUnavailable={() => setFlags((was) => ({ ...was, walletUnavailable: true }))}
                 onChallenge={(showing) => setFlags((was) => ({ ...was, walletChallenge: showing }))}
                 onTapped={onWalletTapped}

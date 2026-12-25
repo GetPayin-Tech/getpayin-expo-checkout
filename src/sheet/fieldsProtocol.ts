@@ -30,6 +30,14 @@ export type FieldsEvent =
 export interface FieldsReady {
   readonly type: 'ready';
 
+  /**
+   * The protocol version the page states, or absent when it states none.
+   *
+   * Absent is not a version: a page that says nothing predates the field, and the box
+   * refuses it before any charge.
+   */
+  readonly pageVersion?: number;
+
   /** What will be charged, after any conversion, in hundredths whatever the currency. */
   readonly amountMinor: number;
 
@@ -107,7 +115,8 @@ export interface FieldsPayment {
    *
    * Always with `success: false`, and not a decline: the page's own message and return link
    * read as one, so a host that looked only at those would offer the payer another try.
-   * Absent unless the page said so.
+   * The page states it on every answer, `false` included, so absent means a page that
+   * predates the field and cannot say whether the bank answered.
    */
   readonly pending?: boolean;
 
@@ -218,12 +227,16 @@ export function parseFieldsEvent(raw: string): FieldsEvent | undefined {
   }
 
   switch (decoded['type']) {
-    case 'ready':
+    case 'ready': {
+      const pageVersion = intAt(decoded, 'pageVersion');
+
       return {
         type: 'ready',
+        ...(pageVersion === undefined ? {} : { pageVersion }),
         amountMinor: intAt(decoded, 'amountMinor') ?? 0,
         currency: stringAt(decoded, 'currency') ?? '',
       };
+    }
     case 'change': {
       const value = stringAt(decoded, 'value');
 
@@ -251,7 +264,7 @@ export function parseFieldsEvent(raw: string): FieldsEvent | undefined {
       return {
         type: 'payment',
         success: decoded['success'] === true,
-        ...(decoded['pending'] === true ? { pending: true } : {}),
+        ...(typeof decoded['pending'] === 'boolean' ? { pending: decoded['pending'] } : {}),
         ...(message === undefined ? {} : { message }),
         ...(reasonCode === undefined ? {} : { reasonCode }),
         ...(invoiceId === undefined ? {} : { invoiceId }),

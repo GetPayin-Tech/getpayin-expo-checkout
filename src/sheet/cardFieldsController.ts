@@ -9,6 +9,7 @@ import {
 } from './cardFieldsSnapshot';
 import type { CardFieldsSnapshot } from './cardFieldsSnapshot';
 import { readStartAnswer, startAnswerCommand } from './fieldsChannel';
+import { FIELDS_PAGE_VERSION, OUTDATED_PAGE_MESSAGE } from './fieldsPage';
 import {
   describeFieldsEvent,
   destroyCommand,
@@ -93,7 +94,7 @@ export interface CardFieldsOptions {
  *
  * The box is a web view because the card number and security code have to be rendered by
  * the gateway, and nothing else on the sheet is. This owns the whole of that boundary: the
- * sheet asks it to pay, it answers with what PayLink said.
+ * sheet asks it to pay, it answers with what GetPayIn said.
  *
  * Scripting this web view is deliberate and safe, unlike the hosted checkout's: the page
  * here shows no wallet, and WebKit only turns Apple Pay off on a page the host has
@@ -178,7 +179,7 @@ export class CardFieldsController {
   /**
    * Charges the card in the box.
    *
-   * Does nothing while a charge is already running: PayLink refuses the second one with
+   * Does nothing while a charge is already running: GetPayIn refuses the second one with
    * `in_progress` anyway, and a payer who taps twice should not be told their payment
    * failed.
    */
@@ -358,8 +359,20 @@ export class CardFieldsController {
       return;
     }
 
+    if (event.type === 'ready' && !pageIsCurrent(event.pageVersion)) {
+      this.reportOutdatedPage();
+
+      return;
+    }
+
     if (this.answersNoCharge(event)) {
       this.refuse(event, 'it answers no charge this box is waiting for');
+
+      return;
+    }
+
+    if (event.type === 'payment' && event.pending === undefined) {
+      this.reportUnreadableAnswer();
 
       return;
     }
@@ -488,6 +501,9 @@ export class CardFieldsController {
    * charged. Its first message comes before the payer can pay, which is when this is
    * caught: a message without a key before the box is ready is that page, and nothing has
    * been charged yet. Once the box is ready, a message without the key is only refused.
+   *
+   * A page that posts its key but states no version, or a lower one, on `ready` is caught
+   * the same way, before the box is ready: it predates a message this package relies on.
    */
   private reportOutdatedPage(): void {
     if (this.outdatedReported) {
@@ -498,10 +514,21 @@ export class CardFieldsController {
     this.failHere({
       type: 'error',
       failure: FieldsFailure.PageOutdated,
-      message:
-        'The card fields page is older than this package. Host the paylink-fields.html ' +
-        'of the release the app depends on.',
+      message: OUTDATED_PAGE_MESSAGE,
     });
+  }
+
+  /**
+   * Fails the box when a charge it sent was answered by a page that cannot say whether the
+   * bank answered.
+   *
+   * Such an answer reads as a decline when the payment may still go through, so it is not
+   * passed on as one. The charge was sent, so the box marks it as started first, and the
+   * sheet settles the failure as unconfirmed rather than as nothing charged.
+   */
+  private reportUnreadableAnswer(): void {
+    this.apply({ ...this.current, chargeStarted: true });
+    this.reportOutdatedPage();
   }
 
   private refuse(event: FieldsEvent, why: string): void {
@@ -553,4 +580,9 @@ export class CardFieldsController {
     this.apply(applyFieldsEvent(this.current, error));
     this.options.onFailure?.(error);
   }
+}
+
+/** Whether a page that stated `version` on `ready` speaks the protocol this package does. */
+function pageIsCurrent(version: number | undefined): boolean {
+  return version !== undefined && version >= FIELDS_PAGE_VERSION;
 }

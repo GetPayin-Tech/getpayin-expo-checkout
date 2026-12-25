@@ -401,3 +401,33 @@ describe('a charge the gateway refused', () => {
     );
   });
 });
+
+/**
+ * A page states its version on `ready` and whether the bank answered on every payment.
+ * Reading what a page left out as `0` or `false` would pass an old page off as a current
+ * one, so absent and false are different messages.
+ */
+describe('a field the page may or may not state', () => {
+  it('keeps the version a ready message states', () => {
+    expect(
+      parseFieldsEvent('{"type":"ready","pageVersion":2,"amountMinor":5,"currency":"USD"}'),
+    ).toEqual({ type: 'ready', pageVersion: 2, amountMinor: 5, currency: 'USD' });
+  });
+
+  it('leaves the version out of a ready message that states none', () => {
+    expect(
+      parseFieldsEvent('{"type":"ready","amountMinor":5,"currency":"USD"}'),
+    ).not.toHaveProperty('pageVersion');
+    expect(
+      parseFieldsEvent('{"type":"ready","pageVersion":"2","amountMinor":5,"currency":"USD"}'),
+    ).not.toHaveProperty('pageVersion');
+  });
+
+  it('keeps an explicit false for pending, and leaves it out when it is not stated', () => {
+    expect(parseFieldsEvent('{"type":"payment","success":false,"pending":false}')).toHaveProperty(
+      'pending',
+      false,
+    );
+    expect(parseFieldsEvent('{"type":"payment","success":false}')).not.toHaveProperty('pending');
+  });
+});

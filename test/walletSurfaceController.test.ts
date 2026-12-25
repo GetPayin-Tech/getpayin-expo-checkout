@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { WalletSurfaceController } from '../src/sheet/walletSurfaceController';
+import { FIELDS_PAGE_VERSION } from '../src/sheet/fieldsPage';
+import { WALLET_VERSION_WAIT, WalletSurfaceController } from '../src/sheet/walletSurfaceController';
 import type { WalletSurfaceOptions } from '../src/sheet/walletSurfaceController';
 import type { PayLinkFieldsSession } from '../src/sheet/fieldsSession';
 import { CheckoutStatus } from '../src/types';
@@ -300,5 +301,121 @@ describe('a mark on an address from another origin', () => {
     surface.noticeUrl(`${PAGE}#paylink-charging`);
 
     expect(onCharging).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * The page states its version on its own address as soon as it has its token, and a surface
+ * whose page has stated none by the time it has loaded, or an older one, reports it before
+ * anything is charged.
+ */
+describe('a page that does not state the version this package speaks', () => {
+  const CURRENT = `${PAGE}#paylink-page-${FIELDS_PAGE_VERSION}`;
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function buildWaiting() {
+    const onOutdated = vi.fn();
+    const built = buildSurface({ onOutdated });
+
+    return { ...built, onOutdated };
+  }
+
+  it('is reported when it has stated nothing a while after it loaded', () => {
+    vi.useFakeTimers();
+
+    const { surface, onOutdated } = buildWaiting();
+
+    surface.pageFinished();
+    vi.advanceTimersByTime(WALLET_VERSION_WAIT - 1);
+
+    expect(onOutdated).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+
+    expect(onOutdated).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not reported when it stated the current version', () => {
+    vi.useFakeTimers();
+
+    const { surface, onOutdated } = buildWaiting();
+
+    surface.noticeUrl(CURRENT);
+    surface.pageFinished();
+    vi.advanceTimersByTime(WALLET_VERSION_WAIT * 2);
+
+    expect(onOutdated).not.toHaveBeenCalled();
+  });
+
+  it('is not reported when it stated a newer one', () => {
+    vi.useFakeTimers();
+
+    const { surface, onOutdated } = buildWaiting();
+
+    surface.noticeUrl(`${PAGE}#paylink-page-${FIELDS_PAGE_VERSION + 1}`);
+    surface.pageFinished();
+    vi.advanceTimersByTime(WALLET_VERSION_WAIT * 2);
+
+    expect(onOutdated).not.toHaveBeenCalled();
+  });
+
+  it('is reported at once when it stated an older one, or one that is not a number', () => {
+    const { surface, onOutdated } = buildWaiting();
+
+    surface.noticeUrl(`${PAGE}#paylink-page-1`);
+    surface.noticeUrl(`${PAGE}#paylink-page-x`);
+
+    expect(onOutdated).toHaveBeenCalledTimes(1);
+  });
+
+  it('is reported when the only version it stated came from another origin', () => {
+    vi.useFakeTimers();
+
+    const { surface, onOutdated } = buildWaiting();
+
+    surface.noticeUrl(`https://elsewhere.example.net/#paylink-page-${FIELDS_PAGE_VERSION}`);
+    surface.pageFinished();
+    vi.advanceTimersByTime(WALLET_VERSION_WAIT);
+
+    expect(onOutdated).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not reported once the charge is out, which was not before any charge', () => {
+    vi.useFakeTimers();
+
+    const { surface, onOutdated } = buildWaiting();
+
+    surface.pageFinished();
+    surface.noticeUrl(`${PAGE}#paylink-charging`);
+    vi.advanceTimersByTime(WALLET_VERSION_WAIT);
+
+    expect(onOutdated).not.toHaveBeenCalled();
+  });
+
+  it('is not reported once the surface has gone, and its wait is cancelled', () => {
+    vi.useFakeTimers();
+
+    const { surface, onOutdated } = buildWaiting();
+
+    surface.pageFinished();
+    surface.stop();
+    vi.advanceTimersByTime(WALLET_VERSION_WAIT);
+
+    expect(onOutdated).not.toHaveBeenCalled();
+  });
+
+  it('waits once, however many times the page loads', () => {
+    vi.useFakeTimers();
+
+    const { surface, onOutdated } = buildWaiting();
+
+    surface.pageFinished();
+    surface.pageFinished();
+    vi.advanceTimersByTime(WALLET_VERSION_WAIT * 3);
+
+    expect(onOutdated).toHaveBeenCalledTimes(1);
   });
 });

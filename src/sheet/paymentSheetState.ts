@@ -343,6 +343,26 @@ export function verdictForFailure(
 }
 
 /**
+ * What a failure the wallet's surface reported means for this payment.
+ *
+ * The surface reports it only while nothing has been charged through it, so the wallet the
+ * payer opened, and the issuer's check on it, are over. Read as any card-box failure is,
+ * they would be another payment in flight, and a failure that ends the payment would wait
+ * for an answer that is never coming. A wallet the payer opened that never answered still
+ * counts: it can charge later, so the payment is reported as unconfirmed.
+ */
+export function verdictForWalletFailure(
+  state: PaymentSheetState,
+  error: FieldsError,
+  options: {
+    readonly strings?: PaymentSheetStrings;
+    readonly fallBackToHostedCheckout?: boolean;
+  } = {},
+): SheetVerdict {
+  return verdictForFailure({ ...state, walletOpen: false, walletChallenge: false }, error, options);
+}
+
+/**
  * What an answer means for the sheet.
  *
  * A plain decline — not paid, with no code on it — is the payer's to try again after.

@@ -3,9 +3,11 @@ import { linkForLog, parseUrl } from '../core/url';
 import type { CheckoutResult } from '../types';
 import { createNavigationHandler } from '../webview/navigationHandler';
 import {
+  FIELDS_PAGE_VERSION,
   WALLET_CHALLENGE_ENDED_FRAGMENT,
   WALLET_CHALLENGE_FRAGMENT,
   WALLET_CHARGING_FRAGMENT,
+  WALLET_PAGE_FRAGMENT_PREFIX,
   WALLET_PENDING_FRAGMENT,
   WALLET_UNAVAILABLE_FRAGMENT,
 } from './fieldsPage';
@@ -14,6 +16,16 @@ import type { PayLinkFieldsSession } from './fieldsSession';
 
 /** Schemes a web view loads as a page that has no web address of its own. */
 const PAGES_WITH_NO_ADDRESS = new Set(['about', 'data', 'blob', 'file']);
+
+/**
+ * How long after the page has loaded the surface waits for it to state its version.
+ *
+ * The page states it as soon as it has read its token, which is before the wallet button
+ * can exist, so a page that has said nothing by now is one that cannot: it predates the
+ * mark. Long enough for the platforms to report an address a page set on itself, and
+ * short of the time a payer needs to reach the button.
+ */
+export const WALLET_VERSION_WAIT = 4_000;
 
 /** What one wallet surface needs to know, and who it answers to. */
 export interface WalletSurfaceOptions {
@@ -60,6 +72,15 @@ export interface WalletSurfaceOptions {
    * payer no other way to pay it.
    */
   readonly onPending?: () => void;
+
+  /**
+   * Called once, when the page states no version, or an older one than this package speaks.
+   *
+   * Nothing was charged, and a page that predates the protocol reads a held payment as a
+   * decline. Report it as `page_outdated`, as the card box does, and take the surface away.
+   * Never called after the page marked its charge.
+   */
+  readonly onOutdated?: () => void;
 
   /**
    * Called once, when the page says it cannot show the wallet.
@@ -134,12 +155,30 @@ export class WalletSurfaceController {
   /** True once the wallet's page has finished loading for the first time. */
   private pageUp = false;
 
+  /** The version the page stated on its address, or undefined while it has stated none. */
+  private pageVersion: number | undefined;
+
+  /** True once the host has been told the page is older than this package. */
+  private outdatedNoticed = false;
+
+  /** Waits for a page to state its version after it has loaded. */
+  private versionWait: ReturnType<typeof setTimeout> | undefined;
+
   /** True once the surface has left the screen. */
   private stopped = false;
 
   /** Says the page finished loading, after which a failure is the page's own. */
   pageFinished(): void {
+    if (this.pageUp) {
+      return;
+    }
+
     this.pageUp = true;
+    this.versionWait = setTimeout(() => {
+      if (this.pageVersion === undefined) {
+        this.outdated();
+      }
+    }, WALLET_VERSION_WAIT);
   }
 
   /**
@@ -163,6 +202,7 @@ export class WalletSurfaceController {
    */
   stop(): void {
     this.stopped = true;
+    clearTimeout(this.versionWait);
   }
 
   /**
@@ -188,6 +228,12 @@ export class WalletSurfaceController {
     }
 
     const fragment = url.split('#')[1] ?? '';
+
+    if (fragment.startsWith(WALLET_PAGE_FRAGMENT_PREFIX)) {
+      this.versionStated(fragment.slice(WALLET_PAGE_FRAGMENT_PREFIX.length));
+
+      return;
+    }
 
     if (fragment === WALLET_UNAVAILABLE_FRAGMENT) {
       this.unavailable();
@@ -295,6 +341,27 @@ export class WalletSurfaceController {
       page.scheme === payLink.scheme &&
       page.authority === payLink.authority
     );
+  }
+
+  /** Reads the version the page stated, and refuses a page older than this package speaks. */
+  private versionStated(stated: string): void {
+    const version = /^[0-9]{1,6}$/.test(stated) ? Number(stated) : 0;
+
+    this.pageVersion = Math.max(this.pageVersion ?? 0, version);
+
+    if (this.pageVersion < FIELDS_PAGE_VERSION) {
+      this.outdated();
+    }
+  }
+
+  /** Tells the host the page is older than this package, once, while nothing was charged. */
+  private outdated(): void {
+    if (this.stopped || this.chargingNoticed || this.unavailableNoticed || this.outdatedNoticed) {
+      return;
+    }
+
+    this.outdatedNoticed = true;
+    this.options.onOutdated?.();
   }
 
   /** Tells the host the bank has not answered the charge, once, while the surface is up. */

@@ -15,6 +15,7 @@ import {
   unconfirmedResult,
   verdictForFailure,
   verdictForResult,
+  verdictForWalletFailure,
   walletShown,
 } from '../src/sheet/paymentSheetState';
 import type { PaymentSheetState } from '../src/sheet/paymentSheetState';
@@ -198,7 +199,7 @@ describe('what a failure means', () => {
   });
 
   /* Something paid it, and the sheet cannot say what. */
-  it('is unconfirmed for an invoice PayLink says is already paid', () => {
+  it('is unconfirmed for an invoice GetPayIn says is already paid', () => {
     expect(
       verdictForFailure(sheet(), { type: 'error', failure: FieldsFailure.AlreadyPaid }),
     ).toMatchObject({ act: 'settle', result: { code: CheckoutResultCode.OutcomeUnknown } });
@@ -248,5 +249,40 @@ describe('what an answer means', () => {
     expect(
       verdictForResult(sheet({ walletStray: true }), { status: CheckoutStatus.Paid }),
     ).toMatchObject({ act: 'settle', result: { code: CheckoutResultCode.OutcomeUnknown } });
+  });
+});
+
+/**
+ * The wallet's surface reports a failure only while nothing has been charged through it, so
+ * the wallet the payer opened, and the issuer's check on it, are over by then. Read as a
+ * card-box failure while they still count as in flight, it would be held for an answer that
+ * never comes.
+ */
+describe('a failure the wallet’s surface reported', () => {
+  const outdated = { type: 'error' as const, failure: FieldsFailure.PageOutdated };
+
+  it('hands the payer over, though the wallet they opened still counts as open', () => {
+    expect(verdictForWalletFailure(sheet({ walletOpen: true }), outdated)).toEqual({
+      act: 'handOver',
+      error: outdated,
+    });
+    expect(verdictForFailure(sheet({ walletOpen: true }), outdated)).toEqual({
+      act: 'hold',
+      error: outdated,
+    });
+  });
+
+  it('is unconfirmed when a wallet the payer opened never answered, because it can still charge', () => {
+    expect(verdictForWalletFailure(sheet({ walletUnanswered: true }), outdated)).toMatchObject({
+      act: 'settle',
+      result: { code: CheckoutResultCode.OutcomeUnknown },
+    });
+  });
+
+  it('still waits for a saved card that is in flight', () => {
+    expect(verdictForWalletFailure(sheet({ chargingSavedCard: true }), outdated)).toEqual({
+      act: 'hold',
+      error: outdated,
+    });
   });
 });

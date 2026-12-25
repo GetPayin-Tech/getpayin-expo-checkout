@@ -44,6 +44,31 @@ export const WALLET_CHALLENGE_ENDED_FRAGMENT = 'paylink-challenge-ended';
 export const WALLET_PENDING_FRAGMENT = 'paylink-pending';
 
 /**
+ * The version of the protocol this build of the page speaks with the host.
+ *
+ * The page states it on `ready`, and the wallet page states it on its own address with
+ * {@link WALLET_PAGE_FRAGMENT_PREFIX}. A host that sees none, or a lower one, refuses the page
+ * before any charge, because a page that predates a message the host relies on reads as a
+ * decline what is in fact a payment that may still go through. The page copied from 0.2.0
+ * states none, and is version 1 in all but name.
+ */
+export const FIELDS_PAGE_VERSION = 2;
+
+/** What the payer's app reports when the page it was given is older than this package. */
+export const OUTDATED_PAGE_MESSAGE =
+  'The card fields page is older than this package. Host the paylink-fields.html of the ' +
+  'release the app depends on.';
+
+/**
+ * The start of the fragment the wallet page sets to state its version, which is this prefix
+ * followed by the number: `paylink-page-2`.
+ *
+ * The wallet page has no channel, so it states its version the way it states everything
+ * else, on its own address, as soon as it has read the token it was started with.
+ */
+export const WALLET_PAGE_FRAGMENT_PREFIX = 'paylink-page-';
+
+/**
  * Where GetPayIn at `host` serves its SDK, for a page that should load it from there.
  *
  * A closing slash on the host is dropped, so the address is the one `/init` reports and
@@ -135,6 +160,8 @@ export function buildFieldsPageHtml(options: FieldsPageOptions): string {
   const challenge = JSON.stringify(WALLET_CHALLENGE_FRAGMENT);
   const challengeEnded = JSON.stringify(WALLET_CHALLENGE_ENDED_FRAGMENT);
   const pending = JSON.stringify(WALLET_PENDING_FRAGMENT);
+  const version = JSON.stringify(FIELDS_PAGE_VERSION);
+  const versionMark = JSON.stringify(`${WALLET_PAGE_FRAGMENT_PREFIX}${FIELDS_PAGE_VERSION}`);
 
   return `<!doctype html>
 <html lang="en">
@@ -235,6 +262,15 @@ export function buildFieldsPageHtml(options: FieldsPageOptions): string {
   var CHALLENGE = ${challenge};
   var CHALLENGE_ENDED = ${challengeEnded};
   var PENDING = ${pending};
+
+  /*
+   * The protocol this page speaks with the host. The card page states VERSION on ready, and
+   * the wallet page, which has no channel, writes VERSION_MARK on its own address as soon as
+   * it has its token. A host that sees neither, or a lower number, refuses the page before
+   * any charge.
+   */
+  var VERSION = ${version};
+  var VERSION_MARK = ${versionMark};
   var fields = null;
   var started = false;
   var loading = null;
@@ -606,7 +642,12 @@ export function buildFieldsPageHtml(options: FieldsPageOptions): string {
     if (config.collectName) { watchName(config.nameLabel); }
 
     fields.mount().then(function (ready) {
-      post({ type: 'ready', amountMinor: ready.amountMinor, currency: ready.currency });
+      post({
+        type: 'ready',
+        pageVersion: VERSION,
+        amountMinor: ready.amountMinor,
+        currency: ready.currency
+      });
     }).catch(fail);
   }
 
@@ -655,6 +696,8 @@ export function buildFieldsPageHtml(options: FieldsPageOptions): string {
     var sdkUrl = hash.has('s') ? knownSdk(hash.get('s')) : DEFAULT_SDK;
 
     if (!token) { return; }
+
+    window.location.hash = VERSION_MARK;
 
     if (!sdkUrl) {
       walletUnavailable();

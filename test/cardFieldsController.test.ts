@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { CardFieldsController } from '../src/sheet/cardFieldsController';
 import type { CardFieldsOptions } from '../src/sheet/cardFieldsController';
+import { FIELDS_PAGE_VERSION } from '../src/sheet/fieldsPage';
 import { FieldsFailure } from '../src/sheet/fieldsSession';
 import type { PayLinkFieldsSession } from '../src/sheet/fieldsSession';
 
@@ -47,9 +48,22 @@ function buildBox(overrides: Partial<CardFieldsOptions> = {}) {
     { run },
   );
 
-  /** One message from the page, carrying this page's key unless `null` says otherwise. */
+  /**
+   * One message from the page, carrying this page's key unless `null` says otherwise.
+   *
+   * The page states its version on `ready` and whether the bank answered on every payment,
+   * so those are filled in as the current page writes them. A test that wants a page that
+   * does not says so with `undefined`, which JSON leaves out.
+   */
   const post = (message: Record<string, unknown>, key: string | null = PAGE_KEY): void => {
-    box.receive(JSON.stringify(key === null ? message : { ...message, pageKey: key }));
+    const written =
+      message['type'] === 'ready'
+        ? { pageVersion: FIELDS_PAGE_VERSION, ...message }
+        : message['type'] === 'payment'
+          ? { pending: false, ...message }
+          : message;
+
+    box.receive(JSON.stringify(key === null ? written : { ...written, pageKey: key }));
   };
 
   /** The box with every field the gateway holds filled in and the payment priced. */
@@ -281,7 +295,7 @@ describe('charging the card', () => {
     expect(box.isCharging).toBe(true);
   });
 
-  /* PayLink refuses the second one anyway, and a double tap is not a failed payment. */
+  /* GetPayIn refuses the second one anyway, and a double tap is not a failed payment. */
   it('ignores a second tap while the first charge runs', () => {
     const { box, fill, run } = buildBox();
 
@@ -512,5 +526,72 @@ describe('what the box is holding', () => {
     box.pageNotLoaded('The card page could not be loaded.');
 
     expect(onFailure).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A page from before this package states no version on `ready`, and one that predates the
+ * `pending` flag reads a payment the bank has not answered as a decline. Both are refused
+ * with `page_outdated`, the first before the payer can pay at all.
+ */
+describe('a page that does not speak this package’s protocol', () => {
+  it('is refused when it states no version on ready, and the box never goes live', () => {
+    const { post, onFailure, box } = buildBox();
+
+    post({ type: 'ready', amountMinor: 9742, currency: 'USD', pageVersion: undefined });
+
+    expect(onFailure).toHaveBeenCalledTimes(1);
+    expect(onFailure.mock.calls[0]?.[0]).toMatchObject({ failure: FieldsFailure.PageOutdated });
+    expect(box.isReady).toBe(false);
+  });
+
+  it('is refused when it states an older version', () => {
+    const { post, onFailure, box } = buildBox();
+
+    post({
+      type: 'ready',
+      amountMinor: 9742,
+      currency: 'USD',
+      pageVersion: FIELDS_PAGE_VERSION - 1,
+    });
+
+    expect(onFailure.mock.calls[0]?.[0]).toMatchObject({ failure: FieldsFailure.PageOutdated });
+    expect(box.isReady).toBe(false);
+  });
+
+  it('is taken when it states a newer version', () => {
+    const { post, onFailure, box } = buildBox();
+
+    post({
+      type: 'ready',
+      amountMinor: 9742,
+      currency: 'USD',
+      pageVersion: FIELDS_PAGE_VERSION + 1,
+    });
+
+    expect(onFailure).not.toHaveBeenCalled();
+    expect(box.isReady).toBe(true);
+  });
+
+  it('fails an answer that does not say whether the bank answered, as a charge that went out', () => {
+    const { box, fill, post, onFailure, onPayment } = buildBox();
+
+    fill();
+    box.pay();
+    post({ type: 'payment', success: false, attempt: 'a1', pending: undefined });
+
+    expect(onPayment).not.toHaveBeenCalled();
+    expect(onFailure.mock.calls[0]?.[0]).toMatchObject({ failure: FieldsFailure.PageOutdated });
+    expect(box.chargeStarted).toBe(true);
+  });
+
+  it('passes an answer that says the bank did not hold it, so false is not absent', () => {
+    const { box, fill, post, onPayment } = buildBox();
+
+    fill();
+    box.pay();
+    post({ type: 'payment', success: false, attempt: 'a1', pending: false });
+
+    expect(onPayment).toHaveBeenCalledTimes(1);
   });
 });

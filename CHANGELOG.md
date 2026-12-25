@@ -22,6 +22,14 @@ All notable changes to this package are documented here. The format follows
   tells the payer not to pay again. Host the new `docs/paylink-fields.html`: a page copied
   from 0.2.0 never sends it, so the sheet cannot tell. A wallet payment held the same way
   ends the same way.
+- The fields page states its protocol version. The card page sends `pageVersion` on `ready`
+  and on every payment says whether the bank answered (`pending`, `false` included), and
+  the wallet page writes `paylink-page-2` on its own address as soon as it has its token.
+  A host that sees no version, or an older one, ends with `page_outdated` before any
+  charge, on the card form and on the wallet button, so a page copied from 0.2.0 is
+  refused instead of reading a held payment as a decline. Host the new
+  `docs/paylink-fields.html`. `FIELDS_PAGE_VERSION` and `WALLET_PAGE_FRAGMENT_PREFIX` are
+  exported, and `FieldsReady` has an optional `pageVersion`.
 - `chargeSavedCard` is typed to return `SavedCardAnswer`, a `CheckoutResult` or a
   `SavedCardAuthentication`. A function that returns a `CheckoutResult` still compiles. Code
   that calls the configuration's `chargeSavedCard` itself now has to tell the two apart,
