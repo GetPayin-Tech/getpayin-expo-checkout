@@ -97,7 +97,8 @@ The response now carries a `fields` block alongside the usual `checkout_url`:
 ```
 
 To have the app refuse a return link it did not ask for, also send a `return_state` here: a
-random value of your own, 1 to 128 letters, digits, `-` and `_`. See
+random value of your own, 1 to 128 letters, digits, `-` and `_`, and a fresh one for each
+`/init`: a value reused is a value a link from an earlier payment can carry. See
 [Refusing a link your app did not ask for](taking-payments.md#refusing-a-link-your-app-did-not-ask-for).
 
 **Send the whole response to your app.** Not just the pieces you think it needs — the
@@ -147,14 +148,14 @@ const result = await GetPayInPaymentSheet.show({
 Four of those are required: `session`, `fieldsPageUrl`, `returnUrl`, and the provider
 around your app. Everything else is optional.
 
-| Option                | What it does                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------------ |
-| `session`             | What step 3 built.                                                                               |
-| `fieldsPageUrl`       | Your page from step 1. Must be on the session's `origin`.                                        |
-| `returnUrl`           | Where a wallet charge comes back to. Your app's scheme — see [Setup](setup.md#your-apps-scheme). |
-| `amountLabel`         | What the pay button says until the gateway prices the payment.                                   |
-| `wallets`             | Which wallets to offer. One is shown: the one that belongs on this platform.                     |
-| `expectedReturnState` | The `return_state` your server sent on `/init`. A return link without it is refused.             |
+| Option                | What it does                                                                                    |
+| --------------------- | ----------------------------------------------------------------------------------------------- |
+| `session`             | What step 3 built.                                                                              |
+| `fieldsPageUrl`       | Your page from step 1. Must be on the session's `origin`.                                       |
+| `returnUrl`           | Where a wallet charge comes back to. Your app's scheme: see [Setup](setup.md#your-apps-scheme). |
+| `amountLabel`         | What the pay button says until the gateway prices the payment.                                  |
+| `wallets`             | Which wallets to offer. One is shown: the one that belongs on this platform.                    |
+| `expectedReturnState` | The `return_state` your server sent on `/init`. A return link without it is refused.            |
 
 Name both wallets. The sheet shows Apple Pay on iOS and Google Pay on Android, and nothing
 on a device that supports neither. Apple Pay also needs your origin verified with Apple —
@@ -289,6 +290,7 @@ chargeSavedCard: async (card) => {
       requiresAuthentication: true,
       stepUpUrl: charge.stepUpPageUrl,
       invoiceId: charge.invoiceId,
+      returnState: charge.returnState,
     };
   }
 
@@ -300,9 +302,12 @@ The sheet loads `stepUpUrl` in its own web view and ends with the result the ret
 the end of the check carries.
 
 - **`stepUpUrl` is a page of your server, not GetPayIn's `step_up_url`.** The issuer only
-  renders its form for a POST that carries the `access_token`, and that token must not reach
-  the app. Your page makes the POST. It is a page with a form that holds the token and
-  submits itself to GetPayIn's `step_up_url`, served to the app by your server.
+  renders its form for a POST that carries the `access_token`. Your page makes the POST: it
+  is a page with a form that holds the token in a field named `JWT` and submits itself to
+  GetPayIn's `step_up_url`, served to the app by your server. The token does reach the
+  device's web view that way, inside your page. It stays out of the app's JavaScript and out
+  of the answer `chargeSavedCard` returns. **Never put the token in `stepUpUrl`**: an address
+  is kept in the web view's history and in logs.
 - **`stepUpUrl` has to be an `https:` address.** The page carries the access token in a form,
   so a plain `http:` address, or any other scheme, is not shown: the sheet settles with
   `outcome_unknown` and does not offer another card, because the charge is alive on your
@@ -312,11 +317,29 @@ the end of the check carries.
   none, is passed over and the sheet goes on waiting.
 - **Your server completes the authentication.** When the issuer sends the payer back, your
   server calls `tokens/authentication/complete` with the `card_token`, `invoice_id` and
-  `authentication_transaction_id` from the `202`, and only then sends the payer to your return link, carrying the same
-  `invoice_id`.
-- Add `returnState` when that charge was started with a `return_state` of its own. The sheet
-  does not use the payment's `expectedReturnState` here: a saved card charge makes its own
-  invoice.
+  `authentication_transaction_id` from the `202`. It answers with JSON, not a redirect, so
+  your server builds the return link itself and ends the payer on a page that navigates to
+  it.
+- **The return link is the sheet's `returnUrl` with these query fields:**
+
+  | Field            | Value                                                                             |
+  | ---------------- | --------------------------------------------------------------------------------- |
+  | `success`        | `1` when the charge is paid, `0` when it is not. Leave it out if you do not know. |
+  | `invoice_id`     | The invoice the charge made, the same as the `202`'s.                             |
+  | `invoice_status` | Optional. `PAID` when the charge is paid.                                         |
+  | `state`          | The value you pass as `returnState`.                                              |
+
+  For example `myapp://payment-return?success=1&invoice_id=4512&invoice_status=PAID&state=k3-9_Zq`.
+  When the outcome is not known, for example because `tokens/authentication/complete` timed
+  out, send no `success`. The sheet then ends with `unreadable_return_link` and offers no
+  retry, and your server reads the invoice.
+
+- **Put a state on that link and pass it as `returnState`.** `tokens/charge` takes no
+  `return_state`, so the value is yours to choose: your server picks it when it builds the
+  link, and hands the same value to the app in the answer, as `returnState`. Use a fresh one
+  for each charge. The sheet then takes only a link that carries it, and passes over any
+  other, including one a web page or another app made up. The sheet does not use the
+  payment's `expectedReturnState` here: a saved card charge makes its own invoice.
 
 A payer who closes the sheet during the check may already have answered the issuer, so the
 sheet reports `outcome_unknown`, never `cancelled`.

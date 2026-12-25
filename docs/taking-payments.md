@@ -281,7 +281,8 @@ invoice with the wrong outcome. The app cannot check a signature, so `return_sta
 that gap with a value only your server and your app know.
 
 1. **Your server sends `return_state` on `/init`.** A random, unguessable value, 1 to 128
-   letters, digits, `-` and `_`. GetPayIn keeps it on the invoice.
+   letters, digits, `-` and `_`, and a fresh one for each `/init`: a value reused is a value
+   a link from an earlier payment can carry. GetPayIn keeps it on the invoice.
 2. **Your server hands the same value to the app**, alongside the `checkout_url`.
 3. **The app passes it as `expectedReturnState`**, to `open`, the checkout view or the
    payment sheet. `saveCard` does not take it: `tokens/init` has no `return_state`.

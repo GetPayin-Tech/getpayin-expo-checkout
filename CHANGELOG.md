@@ -72,7 +72,7 @@ All notable changes to this package are documented here. The format follows
 ### Changed
 
 - `docs/paylink-fields.html` forwards `pending` on a charge, and marks a held wallet charge
-  on its own address. It is still byte-identical to the page the Flutter package ships.
+  on its own address. The Flutter package ships the same page from its matching release.
 - The documentation lists every field of the return link and which of them are signed, says
   that keeping a card from a hosted fields payment needs `tokenize` and
   `tokenization_consent_text` on `/init`, calls the consent wording GetPayIn's own, and

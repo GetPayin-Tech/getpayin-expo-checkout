@@ -95,9 +95,16 @@ export interface SavedCard {
  *
  * `stepUpUrl` is a page of **your** server that puts the issuer's form in front of the payer.
  * The issuer only renders its form for a POST that carries the access token GetPayIn answered
- * with, and that token must stay on your server, so the page is the one that makes the POST.
- * Your server then completes the authentication and sends the payer on to your return link,
- * carrying the same invoice id.
+ * with, in a form field named `JWT`, so the page is a form that holds the token and submits
+ * itself to GetPayIn's `step_up_url`. The token does reach the device's web view that way,
+ * inside that page. What it must never reach is the app's JavaScript or the answer
+ * `chargeSavedCard` returns, and it must never be put in `stepUpUrl`, where it would sit in
+ * the address, the web view's history and your logs.
+ *
+ * Your server then completes the authentication with `tokens/authentication/complete`, which
+ * answers with JSON, and builds the return link itself: the sheet's `returnUrl` with
+ * `success=1` or `success=0`, `invoice_id`, optionally `invoice_status=PAID`, and `state`.
+ * The page the payer ends on navigates to that link.
  */
 export interface SavedCardAuthentication {
   /** Marks this answer as a request for the issuer's check, rather than a result. */
@@ -114,7 +121,13 @@ export interface SavedCardAuthentication {
    */
   readonly invoiceId: string | number;
 
-  /** The `return_state` that charge was started with, when it was started with one. */
+  /**
+   * The `state` your server puts on the return link it builds after
+   * `tokens/authentication/complete`, which answers with JSON and so carries none of its own.
+   *
+   * It is a value your server chooses: `tokens/charge` takes no `return_state`. Use a fresh
+   * one for each charge, and the sheet takes only a link that carries it.
+   */
   readonly returnState?: string;
 }
 
