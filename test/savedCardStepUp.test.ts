@@ -55,11 +55,14 @@ describe('a saved card’s answer', () => {
   });
 });
 
+/**
+ * Nothing is charged yet, and the sheet has no way to show a page by itself, so the answer
+ * says where the page is and which invoice the challenge answers for.
+ *
+ * The charge is alive on the merchant's server, and the sheet cannot show a challenge it
+ * cannot bind to its invoice or load. It is reported as one nobody can confirm.
+ */
 describe('a saved card the issuer wants to challenge', () => {
-  /*
-   * Nothing is charged yet, and the sheet has no way to show a page by itself, so the answer
-   * says where the page is and which invoice the challenge answers for.
-   */
   it('asks the sheet to show the step-up, bound to the invoice the charge made', () => {
     expect(verdictForSavedCard(sheet(), challenge())).toEqual({
       act: 'stepUp',
@@ -80,10 +83,6 @@ describe('a saved card the issuer wants to challenge', () => {
     });
   });
 
-  /*
-   * The charge is alive on the merchant's server, and the sheet cannot show a challenge it
-   * cannot bind to its invoice or load. It is reported as one nobody can confirm.
-   */
   it.each([
     ['no invoice', { invoiceId: undefined }],
     ['an empty invoice', { invoiceId: '' }],

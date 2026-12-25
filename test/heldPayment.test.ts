@@ -53,6 +53,15 @@ function failure(code: string): FieldsError {
   return { type: 'error', failure: fieldsFailureFromCode(code) };
 }
 
+/**
+ * A message from a page that never heard of it must read exactly as it did.
+ *
+ * The payment may still go through, so it is neither a decline the payer can retry nor a
+ * return link a hosted checkout could answer: the link the page hands back reads as a
+ * plain decline.
+ *
+ * A wallet or a saved card answers through its own server or page, in its own words.
+ */
 describe('a charge the bank has not answered', () => {
   it('is read off the page’s message', () => {
     expect(
@@ -60,7 +69,6 @@ describe('a charge the bank has not answered', () => {
     ).toEqual({ type: 'payment', success: false, pending: true, invoiceId: 4512 });
   });
 
-  /* A message from a page that never heard of it must read exactly as it did. */
   it('is absent from a message that does not say so', () => {
     expect(parseFieldsEvent('{"type":"payment","success":false}')).toEqual({
       type: 'payment',
@@ -78,11 +86,6 @@ describe('a charge the bank has not answered', () => {
     );
   });
 
-  /*
-   * The payment may still go through, so it is neither a decline the payer can retry nor a
-   * return link a hosted checkout could answer: the link the page hands back reads as a
-   * plain decline.
-   */
   it('is a result of its own, in the sheet’s words, never a decline', () => {
     const payment: FieldsPayment = {
       type: 'payment',
@@ -121,7 +124,6 @@ describe('a charge the bank has not answered', () => {
     });
   });
 
-  /* A wallet or a saved card answers through its own server or page, in its own words. */
   it('is worded by the sheet when another path reports it', () => {
     const verdict = verdictForResult(
       sheet(),
@@ -144,6 +146,9 @@ describe('a charge the bank has not answered', () => {
   });
 });
 
+/**
+ * The fields cannot take this payment, but the hosted checkout is no way round either.
+ */
 describe('the new failure codes', () => {
   it('are read by name, and not as unknown', () => {
     expect(fieldsFailureFromCode('payment_pending')).toBe(FieldsFailure.PaymentPending);
@@ -153,7 +158,6 @@ describe('the new failure codes', () => {
     );
   });
 
-  /* The fields cannot take this payment, but the hosted checkout is no way round either. */
   it('never send the payer to the hosted checkout', () => {
     expect(sendsPayerToHostedCheckout(FieldsFailure.PaymentPending)).toBe(false);
     expect(sendsPayerToHostedCheckout(FieldsFailure.CardAcceptancePaused)).toBe(false);
@@ -222,8 +226,10 @@ describe('payment_pending, a 409 on a payment the bank is still checking', () =>
   });
 });
 
+/**
+ * Nothing was charged, and the same mounted fields can try another card.
+ */
 describe('payment_refused, an attempt refused before 3-D Secure began', () => {
-  /* Nothing was charged, and the same mounted fields can try another card. */
   it('is a retry on the same form, in GetPayIn’s words', () => {
     expect(
       verdictForFailure(sheet(), { ...failure('payment_refused'), message: 'Not accepted.' }),
@@ -238,6 +244,9 @@ describe('payment_refused, an attempt refused before 3-D Secure began', () => {
   });
 });
 
+/**
+ * The hosted checkout is paused too, so a fallback would only repeat the refusal.
+ */
 describe('card_acceptance_paused, a 423 for a merchant whose card payments are paused', () => {
   it('ends the sheet saying so, and never hands the payer over', () => {
     expect(verdictForFailure(sheet(), failure('card_acceptance_paused'))).toEqual({
@@ -246,7 +255,6 @@ describe('card_acceptance_paused, a 423 for a merchant whose card payments are p
     });
   });
 
-  /* The hosted checkout is paused too, so a fallback would only repeat the refusal. */
   it('does so with the fallback on or off', () => {
     for (const fallBackToHostedCheckout of [true, false]) {
       expect(

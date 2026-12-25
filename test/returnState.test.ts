@@ -94,6 +94,11 @@ describe('returnLinkAnswers with an expected state', () => {
   });
 });
 
+/**
+ * A decline carries no claim worth checking, and rewriting one takes the retry away.
+ *
+ * A charge's answer over the channel names no link, and nothing there can be checked.
+ */
 describe('a paid claim held to the state', () => {
   const paid = readCheckoutResult(`${PAID}&state=${STATE}`);
 
@@ -114,14 +119,12 @@ describe('a paid claim held to the state', () => {
     expect(settled.code).toBe(CheckoutResultCode.WrongReturnState);
   });
 
-  /* A decline carries no claim worth checking, and rewriting one takes the retry away. */
   it('leaves a decline as it was', () => {
     const declined = readCheckoutResult(`${RETURN_URL}?success=0&invoice_id=4512&message=No`);
 
     expect(settlePaidClaim(declined, 4512, STATE)).toEqual(declined);
   });
 
-  /* A charge's answer over the channel names no link, and nothing there can be checked. */
   it('leaves a claim that came with no link as it was', () => {
     const claim = { status: CheckoutStatus.Paid, invoiceId: '4512' } as const;
 
