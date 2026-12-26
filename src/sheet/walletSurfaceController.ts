@@ -181,9 +181,14 @@ export class WalletSurfaceController {
   /** True once the surface has left the screen. */
   private stopped = false;
 
-  /** Says the page finished loading, after which a failure is the page's own. */
+  /**
+   * Says the page finished loading, after which a failure is the page's own.
+   *
+   * Nothing once the surface has gone: leaving loads a blank page, whose finish would
+   * otherwise start a wait that nothing cancels.
+   */
   pageFinished(): void {
-    if (this.pageUp) {
+    if (this.stopped || this.pageUp) {
       return;
     }
 

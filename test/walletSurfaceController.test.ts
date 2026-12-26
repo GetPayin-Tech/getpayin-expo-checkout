@@ -410,6 +410,21 @@ describe('a page that does not state the version this package speaks', () => {
     expect(onOutdated).not.toHaveBeenCalled();
   });
 
+  it('starts no wait when a page finishes after the surface has gone', () => {
+    vi.useFakeTimers();
+
+    const { surface, onOutdated } = buildWaiting();
+
+    surface.stop();
+    surface.pageFinished();
+
+    expect(vi.getTimerCount()).toBe(0);
+
+    vi.advanceTimersByTime(WALLET_VERSION_WAIT);
+
+    expect(onOutdated).not.toHaveBeenCalled();
+  });
+
   it('waits once, however many times the page loads', () => {
     vi.useFakeTimers();
 
