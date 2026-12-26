@@ -81,8 +81,10 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
   /**
    * Registers the hosted checkout's presenter, and closes an open checkout once the provider
    * is really gone. The close waits a microtask, as the sheet's does, so an effect that React
-   * sets up again straight away, as StrictMode and an `<Activity>` reveal do, does not close
-   * a checkout that is still on screen, a saved card's challenge included.
+   * sets up again straight away, as StrictMode does, or as an `<Activity>` does when it is
+   * shown again within the same turn, does not close a checkout that is still on screen, a
+   * saved card's challenge included. An `<Activity>` that stays hidden longer counts as
+   * gone, and closes it.
    */
   const hostLink = useMemo(
     () =>
@@ -129,8 +131,9 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
    * answers it with what leaving would give, so the caller's promise settles and the
    * checkout guard is released, and takes the sheet away so that showing the provider again
    * does not bring back a view nobody is waiting on. The answer waits a microtask, so an
-   * effect that React sets up again straight away, as StrictMode and a Suspense reveal do,
-   * does not answer a sheet that is still on screen.
+   * effect that React sets up again straight away, as StrictMode does, or as an `<Activity>`
+   * does when it is shown again within the same turn, does not answer a sheet that is still
+   * on screen.
    */
   const presenterLink = useMemo(
     () =>

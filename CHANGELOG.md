@@ -114,12 +114,12 @@ All notable changes to this package are documented here. The format follows
   one-checkout-at-a-time guard is released. Before, the promise never settled and the guard
   stayed busy for the rest of the process. A cancelled answer then says the provider was
   unmounted, as the hosted checkout does. React setting the provider's effect up again
-  straight away, as StrictMode does in development and a Suspense reveal can, no longer
-  answers a sheet or a hosted checkout that is still on screen. A provider hidden by
-  `<Activity>` that stays hidden still counts as gone: its open sheet is answered and taken
-  away, so showing the provider again does not bring back a sheet nobody is waiting on. A
-  late answer from an abandoned sheet no longer settles one opened after it. This affects
-  0.2.0 too.
+  straight away, as StrictMode does in development and an `<Activity>` shown again within
+  the same turn does, no longer answers a sheet or a hosted checkout that is still on
+  screen. A provider hidden by `<Activity>` that stays hidden still counts as gone: its
+  open sheet is answered and taken away, so showing the provider again does not bring back
+  a sheet nobody is waiting on. A late answer from an abandoned sheet no longer settles one
+  opened after it. This affects 0.2.0 too.
 - A `GetPayInProvider` that unmounts while the hosted checkout is open, after its page has
   loaded, now answers `outcome_unknown` with the unmount reason instead of `cancelled`,
   because the payer may already have submitted. Before the page has loaded it still answers

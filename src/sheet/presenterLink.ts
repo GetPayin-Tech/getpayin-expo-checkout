@@ -20,10 +20,11 @@ export interface MountRegistry<T> {
  * The returned function is what a provider's effect runs: it registers the item and hands
  * back the cleanup. The cleanup takes the item away at once, but runs `onGone` only after a
  * microtask, and only when no later setup came in between. React runs a cleanup and then a
- * setup straight away for StrictMode's dev double-invoke, and for a Suspense boundary or an
- * `<Activity>` above the provider that reveals its content again within the same turn.
- * Answering in that gap would settle something that is still on screen, and a paid answer
- * that came later would be dropped.
+ * setup straight away for StrictMode's dev double-invoke, and for an `<Activity>` above the
+ * provider that reveals its content again within the same turn. Answering in that gap
+ * would settle something that is still on screen, and a paid answer that came later would be
+ * dropped. A Suspense boundary that hides the provider runs no such cleanup, because React
+ * keeps passive effects mounted there.
  */
 export function createMountLink<T>(
   registry: MountRegistry<T>,
