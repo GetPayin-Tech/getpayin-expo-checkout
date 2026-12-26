@@ -204,7 +204,7 @@ describe('a checkout bound to its own invoice', () => {
     options: { returnUrl: RETURN_URL },
   };
 
-  /*
+  /**
    * The checkout link names the invoice it was raised for, so a checkout opened without
    * `expectedInvoiceId` still knows which invoice is its own.
    */
@@ -221,7 +221,7 @@ describe('a checkout bound to its own invoice', () => {
     });
   });
 
-  /*
+  /**
    * A link for another invoice is not this checkout answering. Ending on it would settle a
    * payer who is still paying, so it is passed over and the next link is still read.
    */
@@ -240,7 +240,7 @@ describe('a checkout bound to its own invoice', () => {
     });
   });
 
-  /*
+  /**
    * On Android any link to the app brings it to the front, which reads exactly like the
    * payer closing the sheet — and the payer may still be paying behind it.
    */
@@ -277,7 +277,7 @@ describe('a checkout that expects a return state', () => {
     options: { returnUrl: RETURN_URL, expectedReturnState: STATE },
   };
 
-  /*
+  /**
    * A page or app on the phone can open the return scheme with the right invoice and an
    * outcome of its own. Only the real link carries the state, so the other one is passed
    * over and the real one is still read.

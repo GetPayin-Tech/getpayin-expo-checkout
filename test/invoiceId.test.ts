@@ -18,7 +18,7 @@ describe('normalizeInvoiceId', () => {
     expect(normalizeInvoiceId(value)).toBe(expected);
   });
 
-  /*
+  /**
    * `+` decodes to a space, so this is what `invoice_id=+4512` arrives as. Before it was
    * trimmed, a paid checkout was reported as not paid and the payer was offered a retry.
    */

@@ -37,7 +37,7 @@ describe('hasCardExpired', () => {
     expect(hasCardExpired({ id: 'pm_1', last4: '7492', expiryYear: 2026 }, now)).toBe(false);
   });
 
-  /* A card is good to the last day of its month, which is what the networks mean by it. */
+  /** A card is good to the last day of its month, which is what the networks mean by it. */
   it('is false in the card’s own expiry month', () => {
     expect(
       hasCardExpired({ id: 'pm_1', last4: '7492', expiryMonth: 11, expiryYear: 2026 }, now),
@@ -58,7 +58,7 @@ describe('hasCardExpired', () => {
 });
 
 describe('walletForPlatform', () => {
-  /* One per payment: a charge is booked under the wallet the capture context carried. */
+  /** One per payment: a payment offers one wallet. */
   it('offers the one that belongs on the phone', () => {
     const both = [PaymentWallet.ApplePay, PaymentWallet.GooglePay];
 

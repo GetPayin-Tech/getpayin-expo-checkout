@@ -216,7 +216,7 @@ describe('GetPayInCheckout.open with an expected return state', () => {
 });
 
 describe('GetPayInCheckout.saveCard', () => {
-  /*
+  /**
    * A verification is presented exactly as a checkout is; only what its result means
    * differs. The invoice is meant to end unpaid, so an unpaid one is still a save.
    */
@@ -238,7 +238,7 @@ describe('GetPayInCheckout.saveCard', () => {
     expect(save.verificationStatus).toBe('VOIDED');
   });
 
-  /* The tokenization URL names the run's own invoice, so the app need not repeat it. */
+  /** The tokenization URL names the run's own invoice, so the app need not repeat it. */
   it('binds to the verification the tokenization URL names', async () => {
     registerPresenter(
       (presenter = vi.fn(async () => ({

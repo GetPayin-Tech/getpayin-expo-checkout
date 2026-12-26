@@ -50,7 +50,7 @@ describe('fieldsSessionFromInit', () => {
     expect(read.invoiceId).toBe(90210);
   });
 
-  /* A server that forwards "the payment" sends one or the other, and neither is wrong. */
+  /** A server that forwards "the payment" sends one or the other, and neither is wrong. */
   it('takes the data block on its own as readily as the whole envelope', () => {
     const data = initResponse()['data'] as Record<string, unknown>;
 
@@ -107,7 +107,7 @@ describe('hasSessionExpired', () => {
 });
 
 describe('sessionServesFrom', () => {
-  /*
+  /**
    * The origin is baked into the capture context the gateway issues and checked on every
    * call, so a page served from anywhere else renders no fields at all.
    */
@@ -132,7 +132,7 @@ describe('fieldsFailureFromCode', () => {
     expect(fieldsFailureFromCode('card_invalid')).toBe(FieldsFailure.CardInvalid);
   });
 
-  /* A code this package has not heard of is one whose consequences it cannot reason about. */
+  /** A code this package has not heard of is one whose consequences it cannot reason about. */
   it('treats a code it does not know as unknown, and unknown as fatal', () => {
     expect(fieldsFailureFromCode('something_new')).toBe(FieldsFailure.Unknown);
     expect(fieldsFailureFromCode(undefined)).toBe(FieldsFailure.Unknown);
@@ -144,7 +144,7 @@ describe('fieldsFailureFromCode', () => {
     expect(isFatalFieldsFailure(FieldsFailure.SessionInvalid)).toBe(true);
   });
 
-  /* A paid invoice has nothing left to take, and paying it again pays one order twice. */
+  /** A paid invoice has nothing left to take, and paying it again pays one order twice. */
   it('never sends a payer to the hosted checkout for an invoice already paid', () => {
     expect(sendsPayerToHostedCheckout(FieldsFailure.AlreadyPaid)).toBe(false);
     expect(sendsPayerToHostedCheckout(FieldsFailure.OriginNotAllowed)).toBe(true);
@@ -153,7 +153,7 @@ describe('fieldsFailureFromCode', () => {
 });
 
 describe('the names /init answers with', () => {
-  /* A server that forwards the block as its own JSON names things its own way. */
+  /** A server that forwards the block as its own JSON names things its own way. */
   it('reads the session under either spelling', () => {
     const read = fieldsSessionFromInit({
       checkoutUrl: 'https://pay.getpayin.com/checkout/abc',

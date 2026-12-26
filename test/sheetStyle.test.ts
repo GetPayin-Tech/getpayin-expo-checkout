@@ -14,7 +14,7 @@ describe('sheetStyle', () => {
 });
 
 describe('styleCssVariables', () => {
-  /*
+  /**
    * The card box is drawn by the page and everything around it on this side, so the two
    * have to agree on these few values or the seam shows.
    */
@@ -37,7 +37,7 @@ describe('styleCssVariables', () => {
     });
   });
 
-  /* Everything else on the sheet is drawn on this side, where it needs no crossing. */
+  /** Everything else on the sheet is drawn on this side, where it needs no crossing. */
   it('hands over nothing the page has no use for', () => {
     expect(styleCssVariables({ accent: '#112233' })).not.toHaveProperty('accent');
   });

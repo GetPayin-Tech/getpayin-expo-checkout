@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { billingToWire, isBillingComplete } from '../src/sheet/billingDetails';
 
 describe('billingToWire', () => {
-  /* The gateway drops a block without both names, so half a name is no address at all. */
+  /**
+   * The gateway drops a block without both names, so half a name is no address at all.
+   */
   it('is empty when the name does not split in two', () => {
     expect(billingToWire({ name: 'Ada', address: '1 Main St' })).toEqual({});
     expect(billingToWire({ address: '1 Main St' })).toEqual({});
@@ -37,7 +39,9 @@ describe('billingToWire', () => {
     });
   });
 
-  /* Left out rather than sent blank, so the company's own fallbacks still apply. */
+  /**
+   * Left out rather than sent blank, so a skipped field is simply not sent.
+   */
   it('leaves out what the payer left out', () => {
     expect(billingToWire({ name: 'Ada Lovelace', city: '   ' })).toEqual({
       firstName: 'Ada',

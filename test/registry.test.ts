@@ -68,7 +68,7 @@ describe('the sheet presenter', () => {
     expect(getSheetPresenter()).toBeUndefined();
   });
 
-  /* A provider going away must not clear the one that replaced it. */
+  /** A provider going away must not clear the one that replaced it. */
   it('is left alone when an older provider goes', async () => {
     const older = async (): Promise<CheckoutResult> => ({ status: CheckoutStatus.Paid });
     const newer = async (): Promise<CheckoutResult> => ({ status: CheckoutStatus.Cancelled });

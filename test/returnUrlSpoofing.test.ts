@@ -84,7 +84,7 @@ describe('a hostile navigation must not reach the phone as an app link', () => {
     ).toBe('block');
   });
 
-  /*
+  /**
    * The 3-D Secure page is the issuer's, not GetPayIn's, and it knows the real invoice id,
    * so a frame it embeds must not be able to end the checkout or reach another app.
    */

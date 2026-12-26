@@ -41,9 +41,10 @@ describe('SessionGuard', () => {
  * The payment sheet holds the guard while it is open, and a saved card's charge runs on the
  * merchant's own server, which can answer with an issuer challenge the app has to open as a
  * checkout of its own. That one checkout is lent the sheet's place, and nothing else is.
+ *
+ * The held helper stands for a guard held by a sheet that has not finished.
  */
 describe('SessionGuard.lend', () => {
-  /** A guard held by a sheet that has not finished. */
   function held(): { guard: SessionGuard; release: () => void; sheet: Promise<void> } {
     const guard = new SessionGuard();
     let release = (): void => {};

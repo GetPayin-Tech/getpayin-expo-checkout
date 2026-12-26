@@ -147,7 +147,7 @@ describe('what may hold the wallet’s page', () => {
     expect(surface.mayNavigateTo('https://pay.getpayin.com/checkout/abc/step', true)).toBe(true);
   });
 
-  /*
+  /**
    * This page is the one the sheet takes the wallet's return link from, so a page it is
    * sent to could hand back a "paid" for this invoice.
    */
@@ -200,7 +200,7 @@ describe('what may hold the wallet’s page', () => {
 });
 
 describe('a surface that has left the screen', () => {
-  /*
+  /**
    * Android never asks about a page the app loads itself, so a page coming up behind the
    * blank one would be holding the payment's token.
    */
@@ -248,7 +248,7 @@ describe('an address with nothing to say', () => {
 });
 
 describe('a link to another app', () => {
-  /*
+  /**
    * The wallet's page is GetPayIn's, and a bank app step belongs to the card box's own
    * check, not here: the surface opens nothing and says so where a developer can read it.
    */
@@ -510,6 +510,9 @@ describe('the page marking card payments as paused', () => {
  * lands inside the wait for a version it is not refused as outdated, so the sheet must not
  * trust a decline from it. A page that stated the version keeps today's reading.
  */
+/**
+ * Runs the surface the way the sheet does, keeping its flag and the answer it gets.
+ */
 describe('a charge from a page that had stated no version', () => {
   const CURRENT = `${PAGE}#paylink-page-${FIELDS_PAGE_VERSION}`;
   const DECLINED = `${RETURN_URL}?success=0&invoice_id=4512&message=Declined`;
@@ -519,7 +522,6 @@ describe('a charge from a page that had stated no version', () => {
     vi.useRealTimers();
   });
 
-  /** Runs the surface the way the sheet does, keeping its flag and the answer it gets. */
   function runSurface(versionFirst: boolean, answerLink: string) {
     vi.useFakeTimers();
 

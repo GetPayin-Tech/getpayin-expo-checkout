@@ -48,7 +48,7 @@ function sheet(overrides: Partial<PaymentSheetState> = {}): PaymentSheetState {
 const BOTH_WALLETS = [PaymentWallet.ApplePay, PaymentWallet.GooglePay];
 
 describe('what is in flight', () => {
-  /*
+  /**
    * Each of these can finish after the sheet would have closed, and reporting that as
    * cancelled reports a payment that may well have gone through as one that did not.
    */
@@ -135,7 +135,7 @@ describe('whether the card can be charged', () => {
     expect(canPayByCard(sheet({ card: ticked }), { keepTheCard: true })).toBe(true);
   });
 
-  /*
+  /**
    * The gateway ignores an incomplete address outright, and a payer charged without one
    * would never learn why their bank's address check failed.
    */

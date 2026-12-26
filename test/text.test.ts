@@ -7,7 +7,7 @@ describe('fallbackText', () => {
     expect(fallbackText('إغلاق', 'Close')).toBe('إغلاق');
   });
 
-  /*
+  /**
    * `t('checkout.close')` with a missing translation key returns ''. `?? fallback` would
    * keep it, leaving the payer a close button with no label — and on a full-screen modal
    * with no hardware back button, no way out of the checkout at all.

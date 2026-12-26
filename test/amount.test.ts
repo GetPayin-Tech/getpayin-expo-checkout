@@ -19,7 +19,9 @@ describe('decimalsFor', () => {
 });
 
 describe('formatAmount', () => {
-  /* PayLink keeps every amount in hundredths, whatever decimals the currency is written with. */
+  /**
+   * GetPayIn keeps every amount in hundredths, whatever decimals the currency is written with.
+   */
   it('writes hundredths as the currency is written', () => {
     expect(formatAmount(9742, 'USD')).toBe('$97.42');
     expect(formatAmount(250000, 'JPY')).toBe('¥2,500');
@@ -38,7 +40,9 @@ describe('formatAmount', () => {
     expect(formatAmount(-9742, 'USD')).toBe('-$97.42');
   });
 
-  /* Rounding them away would show a payer an amount that is not the one being charged. */
+  /**
+   * Rounding them away would show a payer an amount that is not the one being charged.
+   */
   it('shows hundredths a no-decimal currency cannot write', () => {
     expect(formatAmount(250050, 'JPY')).toBe('¥2,500.50');
   });
@@ -54,7 +58,9 @@ describe('formatAmount', () => {
 });
 
 describe('an amount no button could show', () => {
-  /* The page could post one; writing it out would put `$1e+.21` in front of the payer. */
+  /**
+   * The page could post one; writing it out would put `$1e+.21` in front of the payer.
+   */
   it('is shown as nothing owed rather than as nonsense', () => {
     expect(formatAmount(1e21, 'USD')).toBe('$0.00');
     expect(formatAmount(Number.POSITIVE_INFINITY, 'USD')).toBe('$0.00');

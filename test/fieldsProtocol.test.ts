@@ -16,7 +16,7 @@ import { FieldsFailure } from '../src/sheet/fieldsSession';
 const RETURN_URL = 'myapp://payment-return';
 
 describe('parseFieldsEvent', () => {
-  /* The page posts over a channel it could be navigated away from; nothing may throw. */
+  /** The page posts over a channel it could be navigated away from; nothing may throw. */
   it('is nothing for a message nobody can read', () => {
     expect(parseFieldsEvent('not json')).toBeUndefined();
     expect(parseFieldsEvent('[1,2]')).toBeUndefined();
@@ -111,7 +111,7 @@ describe('parseFieldsEvent', () => {
 });
 
 describe('fieldsPageKeyOf', () => {
-  /* The channel carries messages from every frame; only the page itself was handed the key. */
+  /** The channel carries messages from every frame; only the page itself was handed the key. */
   it('reads the key the page puts on its messages', () => {
     expect(fieldsPageKeyOf('{"type":"ready","pageKey":"k1"}')).toBe('k1');
   });
@@ -137,7 +137,7 @@ describe('resultFromPayment', () => {
     });
   });
 
-  /* Only PAID is paid, whatever the charge claimed. */
+  /** Only PAID is paid, whatever the charge claimed. */
   it('refuses a paid claim whose invoice is not paid in full', () => {
     expect(resultFromPayment({ ...approved, paidStatus: 'AUTHORIZED' })).toMatchObject({
       status: CheckoutStatus.NotPaid,
@@ -157,7 +157,7 @@ describe('resultFromPayment', () => {
     ).toMatchObject({ status: CheckoutStatus.NotPaid, message: 'Card declined' });
   });
 
-  /* The link is the artefact a server checks the signature of, so it wins. */
+  /** The link is the artefact a server checks the signature of, so it wins. */
   it('prefers a return link the page handed back', () => {
     const result = resultFromPayment({
       ...approved,
@@ -170,7 +170,7 @@ describe('resultFromPayment', () => {
     });
   });
 
-  /* The link goes through the same rules the JSON does, or a link could settle anything. */
+  /** The link goes through the same rules the JSON does, or a link could settle anything. */
   it('refuses a link naming an invoice other than the one opened', () => {
     const result = resultFromPayment(
       { ...approved, returnUrl: `${RETURN_URL}?success=1&invoice_id=4512&invoice_status=PAID` },
@@ -200,7 +200,7 @@ describe('resultFromPayment', () => {
 });
 
 describe('describeFieldsEvent', () => {
-  /* It says what happened, never what was typed. */
+  /** It says what happened, never what was typed. */
   it('never repeats a value the payer entered', () => {
     const line = describeFieldsEvent({
       type: 'change',
@@ -265,7 +265,7 @@ describe('describeFieldsEvent', () => {
 });
 
 describe('the commands the host sends the page', () => {
-  /* A token that names a payment has no business in a URL, a history or a Referer. */
+  /** A token that names a payment has no business in a URL, a history or a Referer. */
   it('hands the client token over in the command, not in the page’s address', () => {
     const command = startFieldsCommand({
       clientToken: 'eyJpdiI6ZXhhbXBsZQ',
@@ -303,7 +303,7 @@ describe('the commands the host sends the page', () => {
     expect(payCommand()).toBe('window.__paylinkHost && window.__paylinkHost.pay(null);');
   });
 
-  /* An address the charge would ignore is left out, so the page is told one thing. */
+  /** An address the charge would ignore is left out, so the page is told one thing. */
   it('leaves out an address with nothing in it', () => {
     expect(payCommand({ billing: {} })).toContain('pay(null)');
   });
@@ -322,7 +322,7 @@ describe('the commands the host sends the page', () => {
     expect(command).toContain('"attempt":"a1"');
   });
 
-  /*
+  /**
    * The rule lives here rather than at the call site: the gateway drops a block without
    * both names, so a half-named address would be sent and then silently ignored, and the
    * charge billed to the company's placeholder while the sheet believed otherwise.
@@ -369,7 +369,7 @@ describe('an amount the page could not mean', () => {
 });
 
 describe('a charge the gateway refused', () => {
-  /*
+  /**
    * The answer came back over the channel the sheet sent the charge on, carrying that
    * charge's code, so a decline on it is this payer's card being refused. Reading it as
    * another invoice's would close the sheet on a payer who only needs another card.
@@ -394,7 +394,7 @@ describe('a charge the gateway refused', () => {
     expect(forAnother.code).toBeUndefined();
   });
 
-  /* A claim of payment is held to the invoice it was made for, however it arrived. */
+  /** A claim of payment is held to the invoice it was made for, however it arrived. */
   it('is not the same as a payment claimed for another invoice', () => {
     expect(resultFromPayment({ type: 'payment', success: true, invoiceId: 9999 }, 4512).code).toBe(
       CheckoutResultCode.WrongInvoice,

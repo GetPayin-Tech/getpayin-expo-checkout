@@ -12,7 +12,9 @@ import { billingRegionsOf } from '../src/sheet/billingRegions';
 import { sheetStrings } from '../src/sheet/sheetStrings';
 
 describe('billingRegionsOf', () => {
-  /* PayLink reads a state for the US and a province for Canada, and drops the rest. */
+  /**
+   * GetPayIn reads a state for the US and a province for Canada, and drops the rest.
+   */
   it('has a list for the two countries whose regions the charge carries', () => {
     expect(billingRegionsOf('US').length).toBeGreaterThan(50);
     expect(billingRegionsOf('CA')).toHaveLength(13);
@@ -53,7 +55,9 @@ describe('billingDetailsFor', () => {
     });
   });
 
-  /* A payer who never opened the list is sending the one the list opened on. */
+  /**
+   * A payer who never opened the list is sending the one the list opened on.
+   */
   it('sends the region the list opened on when the payer chose none', () => {
     expect(billingDetailsFor({ country: 'CA' }, 'Ada Lovelace').state).toBe(
       billingRegionsOf('CA')[0]?.code,
@@ -90,7 +94,9 @@ describe('billingFormRows', () => {
     expect(billingFormRows({ country: 'EG' }).map((row) => row.field)).not.toContain('region');
   });
 
-  /* A Canadian is not asked for a state, and only an American is asked for a ZIP. */
+  /**
+   * A Canadian is not asked for a state, and only an American is asked for a ZIP.
+   */
   it('names the two rows that are named differently from place to place', () => {
     const words = sheetStrings();
     const canadian = billingFormRows({ country: 'CA' });
@@ -124,7 +130,7 @@ describe('billingFormRows', () => {
 });
 
 describe('isBillingCompleteFor', () => {
-  /*
+  /**
    * The gateway drops an address that does not carry a name, and the name is one of the
    * card's own rows, so the two halves are judged together.
    */

@@ -99,7 +99,7 @@ describe('createSessionHost', () => {
 });
 
 describe('a close nobody can confirm', () => {
-  /*
+  /**
    * The link was passed over and the checkout is still waiting, but the real payment may
    * be running. A payer who gives up and closes has not cancelled anything.
    */
@@ -152,7 +152,7 @@ describe('a close nobody can confirm', () => {
     await expect(second).resolves.toMatchObject({ status: CheckoutStatus.Cancelled });
   });
 
-  /* A failure after the page loaded may come after the charge; before it, nothing ran. */
+  /** A failure after the page loaded may come after the charge; before it, nothing ran. */
   it('reports a failure after the page loaded as unconfirmed', async () => {
     const host = createSessionHost(() => {});
     const pending = host.present(REQUEST);

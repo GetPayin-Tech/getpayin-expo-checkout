@@ -33,7 +33,7 @@ describe('a box nothing has happened to', () => {
     expect(hasConsent(emptySnapshot())).toBe(false);
   });
 
-  /* One box reaching into the starting state would leave the next one holding its fields. */
+  /** One box reaching into the starting state would leave the next one holding its fields. */
   it('is a new box every time', () => {
     (emptySnapshot().valid as Set<string>).add('number');
 
@@ -46,7 +46,7 @@ describe('isSnapshotComplete', () => {
     expect(isSnapshotComplete(filled())).toBe(true);
   });
 
-  /* A box that is not live has nothing to charge, however full it looks. */
+  /** A box that is not live has nothing to charge, however full it looks. */
   it('is false before the gateway has priced the payment', () => {
     const typed = applyFieldsEvent(emptySnapshot(), {
       type: 'change',
@@ -100,7 +100,7 @@ describe('the name on the card', () => {
     expect(whole.cardholderName).toBe('Ada Lovelace');
   });
 
-  /* Nothing would keep the old name, which the charge would still be billed to. */
+  /** Nothing would keep the old name, which the charge would still be billed to. */
   it('becomes empty text when the payer clears it', () => {
     const named = applyFieldsEvent(emptySnapshot(), {
       type: 'change',
@@ -150,7 +150,7 @@ describe('the message the payer is shown', () => {
 });
 
 describe('a charge running', () => {
-  /* Asking the issuer charges nothing, so an abandoned challenge is still retryable. */
+  /** Asking the issuer charges nothing, so an abandoned challenge is still retryable. */
   it('is not started by 3-D Secure, and the challenge takes the screen', () => {
     const setup = applyFieldsEvent(filled(), { type: 'authenticating', stage: 'setup' });
 
@@ -170,7 +170,7 @@ describe('a charge running', () => {
     expect(charging.chargeStarted).toBe(true);
   });
 
-  /* A payment is an answer either way; a failure is the answer going missing. */
+  /** A payment is an answer either way; a failure is the answer going missing. */
   it('is cleared by a payment and left standing by a failure', () => {
     const charging = applyFieldsEvent(filled(), { type: 'charging' });
 

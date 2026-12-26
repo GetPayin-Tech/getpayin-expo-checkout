@@ -46,16 +46,19 @@ describe('resolveReturn binds a link to the invoice it was opened for', () => {
     },
   );
 
+  /**
+   * A real signed link for invoice 4000, arriving at a new checkout of invoice 5001.
+   *
+   * `invoiceId` is a name a looser reader would take for `invoice_id`, so the link is refused
+   * as unreadable before the invoice is even compared.
+   */
   it('refuses a genuine link for another invoice with an extra invoiceId put in front', () => {
-    // A real signed link for invoice 4000, replayed for a new checkout of invoice 5001.
     const replayed =
       `${RETURN_URL}?invoiceId=5001&success=1&invoice_id=4000` +
       '&invoice_status=PAID&signature=c2lnbmF0dXJl';
 
     const result = resolveReturn(replayed, { expectedInvoiceId: 5001 });
 
-    // `invoiceId` is a name a looser reader would take for `invoice_id`, so the link is
-    // refused as unreadable before the invoice is even compared.
     expect(result.status).toBe(CheckoutStatus.NotPaid);
     expect(result.code).toBe(CheckoutResultCode.UnreadableReturnLink);
   });

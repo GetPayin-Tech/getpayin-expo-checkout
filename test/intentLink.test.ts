@@ -26,7 +26,7 @@ describe('readIntentTargets', () => {
     expect(targets?.web).toBe('https://bank.example/step-up');
   });
 
-  /*
+  /**
    * A `scheme` of `https` names a page, not an app. There is nothing to hand the phone,
    * and the payer was being told their phone was missing an app that was never needed.
    */
@@ -111,7 +111,7 @@ describe('readIntentTargets', () => {
 });
 
 describe('a page the web view could not be handed', () => {
-  /* It passes every rule and still loads nothing, so the payer would see a failed page. */
+  /** It passes every rule and still loads nothing, so the payer would see a failed page. */
   it('is refused as a fallback', () => {
     const targets = readIntentTargets(
       'intent://pay/9f2#Intent;scheme=bankapp;S.browser_fallback_url=' +

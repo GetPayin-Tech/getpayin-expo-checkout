@@ -112,7 +112,7 @@ describe('normalizeToken', () => {
 });
 
 describe('linkForLog', () => {
-  /* A bank's link carries its own one-time values, so a log says where, never what. */
+  /** A bank's link carries its own one-time values, so a log says where, never what. */
   it('names where a link went and nothing it carried', () => {
     expect(linkForLog('https://bank.example/step-up?token=secret&id=4512')).toBe(
       'https://bank.example',

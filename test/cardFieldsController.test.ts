@@ -27,6 +27,10 @@ const PAGE_KEY = 'k1';
  * Its `post` writes a message as the current page does: `ready` states the page's version
  * and a payment says whether the bank answered. A test that wants a page that does not says
  * so with `undefined`, which JSON leaves out.
+ *
+ * The post helper writes one message from the page, carrying this page's key unless `null`
+ * says otherwise. The fill helper makes the box hold every field the gateway holds, with the
+ * payment priced.
  */
 function buildBox(overrides: Partial<CardFieldsOptions> = {}) {
   const run = vi.fn((_script: string) => true);
@@ -57,7 +61,6 @@ function buildBox(overrides: Partial<CardFieldsOptions> = {}) {
     { run },
   );
 
-  /** One message from the page, carrying this page's key unless `null` says otherwise. */
   const post = (message: Record<string, unknown>, key: string | null = PAGE_KEY): void => {
     const written =
       message['type'] === 'ready'
@@ -69,7 +72,6 @@ function buildBox(overrides: Partial<CardFieldsOptions> = {}) {
     box.receive(JSON.stringify(key === null ? written : { ...written, pageKey: key }));
   };
 
-  /** The box with every field the gateway holds filled in and the payment priced. */
   const fill = (): void => {
     post({ type: 'ready', amountMinor: 9742, currency: 'USD' });
 
@@ -92,7 +94,7 @@ describe('starting the page', () => {
     expect(run.mock.calls[0]?.[0]).toContain('"pageKey":"k1"');
   });
 
-  /* A page that loads again has no fields until it is started. */
+  /** A page that loads again has no fields until it is started. */
   it('starts the page again every time it finishes loading', () => {
     const { box, run } = buildBox();
 
@@ -102,7 +104,7 @@ describe('starting the page', () => {
     expect(run).toHaveBeenCalledTimes(2);
   });
 
-  /* A web view that has gone swallows the script, and the box must not sit waiting. */
+  /** A web view that has gone swallows the script, and the box must not sit waiting. */
   it('fails the box when the port says it reached no page', () => {
     const onFailure = vi.fn();
     const box = new CardFieldsController(
@@ -136,7 +138,7 @@ describe('starting the page', () => {
     expect(onFailure.mock.calls[0]?.[0]).toMatchObject({ failure: FieldsFailure.Unknown });
   });
 
-  /* An error page, or a tunnel's interstitial, has no card page script to start. */
+  /** An error page, or a proxy page, has no card page script to start. */
   it('fails the box when the address served a page without the card page’s script', () => {
     const { box, onFailure } = buildBox();
 
@@ -153,7 +155,7 @@ describe('starting the page', () => {
     expect(onFailure).not.toHaveBeenCalled();
   });
 
-  /*
+  /**
    * The channel is shared with every frame the page holds, so an answer anything else
    * could post is one anything else could use to fail a page that is live and correct.
    */
@@ -177,7 +179,7 @@ describe('the page it was given', () => {
     expect(onRefused).not.toHaveBeenCalled();
   });
 
-  /* The gateway renders the card number in its own frame, and the SDK frames 3-D Secure. */
+  /** The gateway renders the card number in its own frame, and the SDK frames 3-D Secure. */
   it('leaves a frame inside the page alone', () => {
     const { box } = buildBox();
 
@@ -195,7 +197,7 @@ describe('the page it was given', () => {
     expect(onRefused.mock.calls[0]?.[0]).not.toContain('/page');
   });
 
-  /*
+  /**
    * The reference never loads such a page. Here the page belongs to the component, so
    * the box refuses to drive it: the client token is never put into it, and no charge is
    * ever sent to it.
@@ -240,7 +242,7 @@ describe('a message the box did not ask for', () => {
     expect(onRefused.mock.calls[0]?.[0]).toContain('not one the card page sends');
   });
 
-  /* The channel carries every frame's messages, and no platform names the sender. */
+  /** The channel carries every frame's messages, and no platform names the sender. */
   it('is refused when it does not carry this page’s key', () => {
     const { fill, post, onEvent } = buildBox();
 
@@ -251,7 +253,7 @@ describe('a message the box did not ask for', () => {
     expect(onEvent).not.toHaveBeenCalled();
   });
 
-  /*
+  /**
    * Such a page posts no key, so it would charge the card and then post an answer the box
    * has to refuse. Its first message comes before the payer can pay.
    */
@@ -298,7 +300,7 @@ describe('charging the card', () => {
     expect(box.isCharging).toBe(true);
   });
 
-  /* GetPayIn refuses the second one anyway, and a double tap is not a failed payment. */
+  /** GetPayIn refuses the second one anyway, and a double tap is not a failed payment. */
   it('ignores a second tap while the first charge runs', () => {
     const { box, fill, run } = buildBox();
 
@@ -334,7 +336,7 @@ describe('charging the card', () => {
     expect(box.isCharging).toBe(false);
   });
 
-  /* A frame on the shared channel must not answer for the charge the host sent. */
+  /** A frame on the shared channel must not answer for the charge the host sent. */
   it('refuses an answer carrying another charge’s code, or none', () => {
     const { box, fill, post, onPayment, onRefused } = buildBox();
 
@@ -358,7 +360,7 @@ describe('charging the card', () => {
     expect(onPayment).not.toHaveBeenCalled();
   });
 
-  /* A failure ends the charge and frees the sheet; another frame's must not. */
+  /** A failure ends the charge and frees the sheet; another frame's must not. */
   it('takes a failure during a charge only when it is that charge’s', () => {
     const { box, fill, post, onFailure } = buildBox();
 
@@ -384,7 +386,7 @@ describe('charging the card', () => {
 });
 
 describe('a page that goes away', () => {
-  /* The box would sit empty with nothing to say why. */
+  /** The box would sit empty with nothing to say why. */
   it('fails the box when the page did not load', () => {
     const { box, onFailure } = buildBox();
 
@@ -403,7 +405,7 @@ describe('a page that goes away', () => {
     expect(onFailure).not.toHaveBeenCalled();
   });
 
-  /* The page that sent the charge is gone; the one replacing it knows nothing of it. */
+  /** The page that sent the charge is gone; the one replacing it knows nothing of it. */
   it('fails a charge whose page loaded again under it', () => {
     const { box, fill, onFailure } = buildBox();
 
@@ -487,7 +489,7 @@ describe('what the box is holding', () => {
     expect(box.chargeStarted).toBe(false);
   });
 
-  /* A page can be sent elsewhere more than once; the payer is handed over once. */
+  /** A page can be sent elsewhere more than once; the payer is handed over once. */
   it('hands the payer over once, however often the page is sent elsewhere', async () => {
     const { box, onFailure } = buildBox({ pageUrl: 'https://elsewhere.example/fields.html' });
 
@@ -507,7 +509,7 @@ describe('what the box is holding', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  /*
+  /**
    * A sheet told about a failure can close itself on the spot, and the box it closed must
    * not then be reported to.
    */

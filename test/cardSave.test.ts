@@ -12,7 +12,7 @@ function savedLink(query: string): string {
 }
 
 describe('readCardSave', () => {
-  /*
+  /**
    * A verification leaves its invoice unpaid on purpose, so the payment rules would call
    * every successful save a failure. Only `success` says whether the card was vaulted.
    */
@@ -61,7 +61,7 @@ describe('readCardSave', () => {
     expect(save.status).toBe(CardSaveStatus.Saved);
   });
 
-  /* A run that was refused names no invoice worth binding, so binding is not applied. */
+  /** A run that was refused names no invoice worth binding, so binding is not applied. */
   it('leaves a refusal alone when it was opened for another invoice', () => {
     const save = readCardSave(savedLink('success=0&invoice_id=9999'), 4512);
 
@@ -87,7 +87,7 @@ describe('cardSaveFromCheckout', () => {
     expect(save.message).toBe('The payer closed the checkout.');
   });
 
-  /*
+  /**
    * The checkout reader has already decided an unpaid invoice is not a success, which for
    * a verification run is backwards, so the save is read off the raw link instead.
    */

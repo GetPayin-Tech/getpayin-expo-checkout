@@ -6,6 +6,10 @@ import type { NavigationHandlerOptions } from '../src/webview/navigationHandler'
 
 const RETURN_URL = 'myapp://payment-return';
 
+/**
+ * Builds a handler over the given overrides, with navigate for the page itself and
+ * navigateInFrame for a frame inside it.
+ */
 function buildHandler(overrides: Partial<NavigationHandlerOptions> = {}) {
   const onComplete = vi.fn();
   const onExternal = vi.fn();
@@ -20,9 +24,7 @@ function buildHandler(overrides: Partial<NavigationHandlerOptions> = {}) {
   });
 
   return {
-    /** The page itself navigating, which is the ordinary case. */
     navigate: (url: string) => handler({ url, isTopFrame: true }),
-    /** A frame inside the checkout page navigating. */
     navigateInFrame: (url: string) => handler({ url, isTopFrame: false }),
     onComplete,
     onExternal,
@@ -93,7 +95,7 @@ describe('createNavigationHandler', () => {
     expect(onComplete).not.toHaveBeenCalled();
   });
 
-  /*
+  /**
    * The link is not this checkout's answer, so it is passed over rather than taken: ending
    * on it would settle a payer who is still paying, and the real link may yet arrive.
    */
@@ -145,7 +147,7 @@ describe('createNavigationHandler', () => {
     expect(onComplete.mock.calls[0]?.[0]).toMatchObject({ status: CheckoutStatus.Paid });
   });
 
-  /*
+  /**
    * The 3-D Secure page is hosted by the issuer and knows the real invoice id, so an
    * iframe pointing itself at the return link would otherwise report a payment that was
    * never made — and expectedInvoiceId is no defence, because the id is genuine.

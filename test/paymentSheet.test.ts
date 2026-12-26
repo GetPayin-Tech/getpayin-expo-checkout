@@ -92,7 +92,7 @@ describe('GetPayInPaymentSheet.show', () => {
     ).rejects.toBeInstanceOf(GetPayInConfigError);
   });
 
-  /* The checkout URL names the invoice it was raised for, and /init always puts it there. */
+  /** The checkout URL names the invoice it was raised for, and /init always puts it there. */
   it('binds the sheet to the invoice its own session names', async () => {
     const seen: PaymentSheetConfiguration[] = [];
 
@@ -121,8 +121,8 @@ describe('GetPayInPaymentSheet.show', () => {
     expect(seen[0]?.expectedInvoiceId).toBe(9999);
   });
 
-  /*
-   * A payment opened with `tokenize` keeps nothing unless the payer agrees on PayLink's
+  /**
+   * A payment opened with `tokenize` keeps nothing unless the payer agrees on GetPayIn's
    * own row, and that row is only drawn for a sheet told to keep the card.
    */
   it('says so when the card save it was opened for was not asked for', async () => {
@@ -156,7 +156,7 @@ describe('GetPayInPaymentSheet.show', () => {
     expect(notes).toEqual([]);
   });
 
-  /* A sheet and a checkout are two ways of taking one payment, not two payments. */
+  /** A sheet and a checkout are two ways of taking one payment, not two payments. */
   it('holds the same guard the hosted checkout holds', async () => {
     let release = (): void => {};
 
