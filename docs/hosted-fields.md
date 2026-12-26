@@ -304,7 +304,9 @@ the link.) So saved cards work like this:
 9. A charge your server holds because the bank has not answered is returned as `not_paid`
    with `CheckoutResultCode.PaymentPending`. The sheet ends on it in its own words and
    offers no other card: that charge may still go through. Any answer carrying
-   `payment_pending` is reported as `not_paid`, whatever status it came with.
+   `payment_pending` is reported as `not_paid`, whatever status it came with. The one
+   exception is `cancelled`: with `payment_pending` it is reported as
+   `CheckoutResultCode.OutcomeUnknown`.
 
 ```tsx
 await GetPayInPaymentSheet.show({
