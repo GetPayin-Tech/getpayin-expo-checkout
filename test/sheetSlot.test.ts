@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { checkoutGuard } from '../src/core/sessionGuard';
 import { createDeferred } from '../src/core/deferred';
+import { CLOSED_BY_UNMOUNT } from '../src/sessions/sessionHost';
 import { createSheetSlot } from '../src/sheet/sheetSlot';
 import { CheckoutResultCode, CheckoutStatus } from '../src/types';
 import type { CheckoutResult } from '../src/types';
@@ -41,6 +42,32 @@ describe('a provider that goes away with the sheet open', () => {
 
     expect(answer).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ status: CheckoutStatus.Cancelled }),
+    );
+  });
+
+  it('says the provider was unmounted, not that the payer closed it, when cancelled', () => {
+    const answer = vi.fn();
+    const slot = createSheetSlot();
+
+    slot.open(answer);
+    slot.watchLeaving(() => ({ status: CheckoutStatus.Cancelled, message: 'The payer closed.' }));
+    slot.abandon();
+
+    expect(answer).toHaveBeenCalledExactlyOnceWith({
+      status: CheckoutStatus.Cancelled,
+      message: CLOSED_BY_UNMOUNT,
+    });
+  });
+
+  it('uses the hosted checkout message for a sheet that never reported', () => {
+    const answer = vi.fn();
+    const slot = createSheetSlot();
+
+    slot.open(answer);
+    slot.abandon();
+
+    expect(answer).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ message: CLOSED_BY_UNMOUNT }),
     );
   });
 

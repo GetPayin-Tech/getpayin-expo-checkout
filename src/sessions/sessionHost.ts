@@ -56,7 +56,8 @@ const CLOSED_UNCONFIRMED: CheckoutResult = {
   code: CheckoutResultCode.OutcomeUnknown,
   message: CLOSED_BY_PAYER,
 };
-const CLOSED_BY_UNMOUNT = 'The checkout closed because the provider was unmounted.';
+/** What a checkout answers with when the provider showing it goes away. */
+export const CLOSED_BY_UNMOUNT = 'The checkout closed because the provider was unmounted.';
 
 /**
  * Builds the session lifecycle a provider drives, with no React behind it.

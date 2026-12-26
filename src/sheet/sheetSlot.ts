@@ -1,3 +1,5 @@
+import { CLOSED_BY_UNMOUNT } from '../sessions/sessionHost';
+import { CheckoutStatus } from '../types';
 import type { CheckoutResult } from '../types';
 import { emptySnapshot } from './cardFieldsSnapshot';
 import { emptySheetState, resultOfLeaving } from './paymentSheetState';
@@ -8,7 +10,9 @@ import { emptySheetState, resultOfLeaving } from './paymentSheetState';
  * The sheet's own state lives in the view, so the view hands over what leaving means as it
  * changes. When the provider goes away with the sheet still open, nothing else would ever
  * settle the caller's promise, and the one-checkout-at-a-time guard would stay busy for the
- * rest of the process. {@link SheetSlot.abandon} answers it with what leaving would give.
+ * rest of the process. {@link SheetSlot.abandon} answers it with what leaving would give,
+ * and a cancelled answer then says the provider was unmounted, as the hosted checkout's does,
+ * because the payer did not close anything.
  */
 export interface SheetSlot {
   /** Notes that a sheet is open, and what to call to answer its caller. */
@@ -51,7 +55,13 @@ export function createSheetSlot(): SheetSlot {
         return;
       }
 
-      close((leave ?? (() => resultOfLeaving(emptySheetState(emptySnapshot()))))());
+      const result = (leave ?? (() => resultOfLeaving(emptySheetState(emptySnapshot()))))();
+
+      close(
+        result.status === CheckoutStatus.Cancelled
+          ? { ...result, message: CLOSED_BY_UNMOUNT }
+          : result,
+      );
     },
   };
 }
