@@ -544,7 +544,9 @@ export function verdictForPending(
  *   invoice that is `PAID` is paid. A charge on a token makes an invoice of its own, so it
  *   is not held to the sheet's `expectedInvoiceId`.
  * - Any answer carrying `payment_pending` ends the sheet as `not_paid` and held, whatever
- *   status it came with: a held charge is not a payment, and no other card is offered.
+ *   status or invoice status it came with: a held charge is not a payment, and no other card
+ *   is offered. It is read before the paid-claim rule, which would otherwise replace its
+ *   code with an unexpected invoice status.
  *
  * What is left is read as every other answer is: a plain decline is the payer's to try
  * again after, and anything else ends the sheet.
@@ -558,11 +560,9 @@ export function verdictForSavedCard(
     return { act: 'settle', result: unconfirmedResult(strings) };
   }
 
-  const claim = settlePaidClaim(answer);
-
-  if (claim.code === CheckoutResultCode.PaymentPending) {
-    return verdictForResult(state, { ...claim, status: CheckoutStatus.NotPaid }, strings);
+  if (answer.code === CheckoutResultCode.PaymentPending) {
+    return verdictForResult(state, { ...answer, status: CheckoutStatus.NotPaid }, strings);
   }
 
-  return verdictForResult(state, claim, strings);
+  return verdictForResult(state, settlePaidClaim(answer), strings);
 }

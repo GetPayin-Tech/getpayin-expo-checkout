@@ -139,6 +139,16 @@ describe('a saved card’s answer that carries payment_pending', () => {
     },
   );
 
+  it('stays held when the answer also carries an unpaid invoice status', () => {
+    expect(
+      verdictForSavedCard(sheet(), {
+        status: CheckoutStatus.Paid,
+        code: CheckoutResultCode.PaymentPending,
+        invoiceStatus: 'PENDING',
+      }),
+    ).toMatchObject({ act: 'settle', result: pendingResult() });
+  });
+
   it('keeps the invoice the answer named', () => {
     expect(
       verdictForSavedCard(sheet(), {
