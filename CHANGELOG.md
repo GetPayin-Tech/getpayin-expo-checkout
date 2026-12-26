@@ -86,6 +86,10 @@ All notable changes to this package are documented here. The format follows
   machine, with `pendingResult`, `pausedResult`, `stopResultFor` and `verdictForSavedCard`,
   and two new strings, `paymentPending` and `cardPaymentsPaused`.
 - `WALLET_PENDING_FRAGMENT` and `WALLET_PAUSED_FRAGMENT`, and `pending` on `FieldsPayment`.
+- `PaymentSheetViewProps.onLeavingChange`, called after every render with a function that
+  gives what leaving the sheet means right now. `GetPayInProvider` wires it for you. A custom
+  host that renders `PaymentSheetView` itself must wire it too, or the sheet gets no answer
+  when that host goes away with the sheet open.
 
 ### Changed
 
@@ -105,6 +109,19 @@ All notable changes to this package are documented here. The format follows
   returned `cancelled` (or `outcome_unknown` while a charge was still marked in flight)
   even though the payment had gone through, and the app could take a second payment. This
   affects 0.2.0 too.
+- A `GetPayInProvider` that unmounts with the payment sheet open now answers the sheet's
+  caller, with the paid result if the payment had gone through, so `show()` settles and the
+  one-checkout-at-a-time guard is released. Before, the promise never settled and the guard
+  stayed busy for the rest of the process. A cancelled answer then says the provider was
+  unmounted, as the hosted checkout does. React setting the provider's effect up again
+  straight away, as StrictMode does in development and a Suspense reveal can, no longer
+  answers a sheet that is still on screen. A provider hidden by `<Activity>` that stays
+  hidden still counts as gone. This affects 0.2.0 too.
+- `GetPayInPaymentSheet.show()` called while a saved card's challenge checkout is running
+  is now refused with `GetPayInSessionBusyError`. Before, it replaced the open sheet, so the
+  first caller was never answered and the guard stayed busy for good.
+- Two payment sheets presented in the same render no longer share one view, which left the
+  second unable to settle.
 
 ## [0.2.0] - 2026-11-30
 
