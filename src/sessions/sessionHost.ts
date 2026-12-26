@@ -36,7 +36,12 @@ export interface CheckoutSessionHost {
    */
   readonly loadFailed: () => void;
 
-  /** Settles anything still open, for a provider that is going away. */
+  /**
+   * Settles anything still open, for a provider that is going away.
+   *
+   * Before the page loaded nothing was charged, so the answer is a cancel. After it loaded
+   * the payer may already have submitted, so the answer is one nobody can confirm.
+   */
   readonly dispose: () => void;
 
   /** The checkout being shown, or `undefined` when there is none. */
@@ -112,7 +117,12 @@ export function createSessionHost(
     loadFailed: () => {
       unconfirmed = unconfirmed || (loaded && active !== undefined);
     },
-    dispose: () => close(CLOSED_BY_UNMOUNT),
+    dispose: () =>
+      settle(
+        unconfirmed || loaded
+          ? { ...CLOSED_UNCONFIRMED, message: CLOSED_BY_UNMOUNT }
+          : cancelledResult(CLOSED_BY_UNMOUNT),
+      ),
     current: () => active?.request,
   };
 }

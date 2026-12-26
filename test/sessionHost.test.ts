@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createSessionHost } from '../src/sessions/sessionHost';
+import { CLOSED_BY_UNMOUNT, createSessionHost } from '../src/sessions/sessionHost';
 import type { CheckoutRequest } from '../src/types';
 import { CheckoutResultCode, CheckoutStatus } from '../src/types';
 
@@ -189,5 +189,63 @@ describe('a close nobody can confirm', () => {
     await expect(pending).resolves.toMatchObject({
       code: CheckoutResultCode.OutcomeUnknown,
     });
+  });
+});
+
+describe('a provider that unmounts with a checkout open', () => {
+  it('answers cancelled with the unmount reason before the page loaded', async () => {
+    const host = createSessionHost(() => {});
+    const pending = host.present(REQUEST);
+
+    host.dispose();
+
+    await expect(pending).resolves.toEqual({
+      status: CheckoutStatus.Cancelled,
+      message: CLOSED_BY_UNMOUNT,
+    });
+  });
+
+  /* The payer may have submitted on a page that loaded, so nobody can say nothing was charged. */
+  it('answers outcome_unknown with the unmount reason after the page loaded', async () => {
+    const host = createSessionHost(() => {});
+    const pending = host.present(REQUEST);
+
+    host.pageLoaded();
+    host.dispose();
+
+    await expect(pending).resolves.toEqual({
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.OutcomeUnknown,
+      message: CLOSED_BY_UNMOUNT,
+    });
+  });
+
+  it('answers once, so a second dispose or a late finish changes nothing', async () => {
+    const onChange = vi.fn();
+    const host = createSessionHost(onChange);
+    const pending = host.present(REQUEST);
+
+    host.pageLoaded();
+    host.dispose();
+    host.dispose();
+    host.finish({ status: CheckoutStatus.Paid });
+
+    await expect(pending).resolves.toMatchObject({ code: CheckoutResultCode.OutcomeUnknown });
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('forgets that a page loaded when the next checkout starts', async () => {
+    const host = createSessionHost(() => {});
+    const first = host.present(REQUEST);
+
+    host.pageLoaded();
+    host.dispose();
+    await first;
+
+    const second = host.present(REQUEST);
+
+    host.dispose();
+
+    await expect(second).resolves.toMatchObject({ status: CheckoutStatus.Cancelled });
   });
 });

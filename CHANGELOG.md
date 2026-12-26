@@ -120,6 +120,10 @@ All notable changes to this package are documented here. The format follows
   away, so showing the provider again does not bring back a sheet nobody is waiting on. A
   late answer from an abandoned sheet no longer settles one opened after it. This affects
   0.2.0 too.
+- A `GetPayInProvider` that unmounts while the hosted checkout is open, after its page has
+  loaded, now answers `outcome_unknown` with the unmount reason instead of `cancelled`,
+  because the payer may already have submitted. Before the page has loaded it still answers
+  `cancelled`. This affects 0.2.0 too.
 - `GetPayInPaymentSheet.show()` called while a saved card's charge is running is now
   refused with `GetPayInSessionBusyError`. Before, it replaced the open sheet, so the first
   caller was never answered and the guard stayed busy for good.
