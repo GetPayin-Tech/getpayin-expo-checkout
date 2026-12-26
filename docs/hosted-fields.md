@@ -261,10 +261,52 @@ called; it logs only when the fallback is on.
 
 ## Saved cards
 
-The sheet can show cards the payer has already saved, but it cannot charge one for you.
-The token that names a saved card never reaches a device — GetPayIn delivers it to your
-webhook — and charging it is signed with your hash token. So both halves belong to your
-server, and you pass them in.
+A token is never handed to your app's code, in either direction: the sheet is told which
+card the payer picked, and your server is the only thing that can charge it. (The package
+reads no token into any result: take it from the `card_token.created` webhook, never from
+the link.) So saved cards work like this:
+
+1. A card is vaulted by a payment carrying `tokenize: true`, either the sheet's own, as
+   [Letting the payer keep the card](#letting-the-payer-keep-the-card) describes, or a hosted one, or by a verification
+   run through `/v2/integration/tokens/init`, which the sheet cannot take.
+2. Your server keeps the token it gets back against your own customer.
+3. The sheet shows what you pass in `savedCards` and tells you which one the payer picked.
+4. `chargeSavedCard` is **your server's** call to `/v2/integration/tokens/charge`, signed
+   with your hash token. The app never holds it.
+5. What `chargeSavedCard` returns is a claim of payment, held to the same rule as every
+   other: a `paid` naming an `invoiceStatus` other than `PAID` is reported as `not_paid`.
+   Always pass `invoiceStatus`: a `paid` without one is taken as it stands. A charge on a
+   token makes its own invoice, so the sheet does not hold it to `expectedInvoiceId`.
+   Return that invoice's `invoice_id` and `paid_status` as `invoiceId` and `invoiceStatus`.
+   Past that rule the sheet takes the result as your server reports it: your server
+   confirms the charge.
+6. GetPayIn's answer says how the charge went. A `201` with `success: true` is a charge, a
+   `202` is the issuer's challenge, and a `422` with `success: false` is a decline, which
+   you return as `not_paid` with no code so the payer can try again. Anything else may have
+   come after the card was charged: a server error, a timeout, an answer you cannot read.
+   Return `CheckoutResultCode.OutcomeUnknown` for it, never a decline.
+7. When the issuer wants to challenge the payer, your server gets back what the challenge
+   needs. Open it with `GetPayInCheckout.open` inside `chargeSavedCard` and return what it
+   settles with: the sheet holds the one-checkout-at-a-time guard, and lends its place to
+   one checkout at a time while `chargeSavedCard` runs. The challenge answers on a return link, and your server has to tie
+   that link to this charge. Make a fresh `return_state` for each challenge (1 to 128
+   letters, digits, `-` and `_`), hand it to the app with the challenge URL, and put it as
+   `state` on every return link the challenge page sends at the end: success, decline and
+   unconfirmed. Pass it as `expectedReturnState`. Without it the first link to the return
+   URL settles the checkout, whoever sent it. If your server has charged before it answers
+   the app, pass that invoice's `invoice_id` as `expectedInvoiceId` as well. Serve the
+   challenge page over `https:`; the package accepts `http:` only so local development
+   works. A payer who closes the challenge may have answered the issuer first, so a
+   `cancelled` from it is reported as `CheckoutResultCode.OutcomeUnknown`.
+8. A server error from your own server after the charge left is not a decline: return
+   `CheckoutResultCode.OutcomeUnknown`, never a result that invites another card. A
+   rejected promise does the same.
+9. A charge your server holds because the bank has not answered is returned as `not_paid`
+   with `CheckoutResultCode.PaymentPending`. The sheet ends on it in its own words and
+   offers no other card: that charge may still go through. Any answer carrying
+   `payment_pending` is reported as `not_paid`, whatever status it came with. The one
+   exception is `cancelled`: with `payment_pending` it is reported as
+   `CheckoutResultCode.OutcomeUnknown`.
 
 ```tsx
 await GetPayInPaymentSheet.show({
@@ -272,86 +314,90 @@ await GetPayInPaymentSheet.show({
   fieldsPageUrl,
   returnUrl,
   savedCards: await myApi.savedCardsFor(customerId),
-  chargeSavedCard: (card) => myApi.chargeSavedCard(card.id, orderId),
+  chargeSavedCard: async (card) => {
+    const charge = await myApi.chargeSavedCard(card.id, orderId);
+
+    if (charge.challengeUrl === undefined) {
+      return charge.result;
+    }
+
+    return GetPayInCheckout.open(charge.challengeUrl, {
+      returnUrl,
+      expectedInvoiceId: charge.invoiceId,
+    });
+  },
 });
 ```
 
-`chargeSavedCard` returns a `CheckoutResult`, the same shape as everything else, or a
-request to show the issuer's check (below). Map your server's answer into one of those:
-a result whose `status` is not `paid`, `not_paid` or `cancelled`, such as your server's
-own body forwarded as it stands, is not read, and the sheet settles with `outcome_unknown`.
+`charge.result` and `charge.challengeUrl` are what your own server answers with: it maps
+GetPayIn's answer into a `CheckoutResult` as steps 5 to 9 say, or hands the app the address
+of its challenge page. A result whose `status` is not `paid`, `not_paid` or `cancelled`,
+such as your server's own body forwarded as it stands, is not read, and the sheet settles
+with `outcome_unknown`.
 
-**If the issuer wants to challenge the payer**, GetPayIn answers your server's charge with a
-`202`: `requires_authentication`, a `step_up_url` and an `access_token`. Nothing has been
-charged yet. A result cannot say that, so answer with a request instead:
+### The challenge page on your server
 
-```tsx
-chargeSavedCard: async (card) => {
-  const charge = await myApi.chargeSavedCard(card.id, orderId);
+The sheet never shows the issuer's page. Your server serves the page, and the app opens it
+as a checkout. GetPayIn's `step_up_url` and `access_token` stay on your server and in that
+page, and never reach the app's JavaScript or the answer `chargeSavedCard` returns. For a
+charge that asks the issuer, your server does this:
 
-  if (charge.requiresAuthentication) {
-    return {
-      requiresAuthentication: true,
-      stepUpUrl: charge.stepUpPageUrl,
-      invoiceId: charge.invoiceId,
-      returnState: charge.returnState,
-    };
-  }
+1. It calls `tokens/authentication/setup` with the `card_token` and a `reference`. The
+   answer holds a device data collection URL, an access token and a reference id.
+2. It answers the app with the address of a page of its own, for example `/3ds/<reference>`,
+   on an `https:` address. That page posts the access token, in a form field named `JWT`,
+   into a hidden frame on the device data collection URL, so the issuer can profile the
+   device. The access token is in that page's form, never in the address.
+3. When the profiling is done, or a short wait is up, the page asks your server to send
+   `tokens/charge`. The charge carries the payer's `customer_ip` and `user_agent`, taken
+   from the payer's own request and never invented, and the authentication fields: the
+   `authentication_reference_id` from step 1 and the `authentication_return_url`, an
+   address of your server the issuer sends the payer back to. A charge sent without them is
+   not authenticated, and the issuer is never asked. Send each charge once: a reload of
+   the page must not put a second charge on the card.
+4. GetPayIn answers the charge with a `202`: `requires_authentication`, a `step_up_url`, an
+   `access_token`, an `invoice_id` and an `authentication_transaction_id`. Nothing has been
+   charged yet. The page now shows the challenge: a form that holds the token in a field
+   named `JWT` and submits itself to GetPayIn's `step_up_url`. The issuer only renders its
+   form for a POST that carries the token.
+5. When the issuer sends the payer back to the `authentication_return_url`, your server
+   calls `tokens/authentication/complete` with the `card_token`, `invoice_id` and
+   `authentication_transaction_id` from the `202`. It answers with JSON, not a redirect, so
+   your server builds the return link itself and ends the payer on a page that navigates
+   to it.
 
-  return charge.result;
-},
-```
+A server that sends the charge only after the page has profiled the device does not have
+the `202`'s `invoice_id` when it answers the app, so the app has none to pass as
+`expectedInvoiceId` and the checkout is not bound to an invoice. Your server confirms the
+charge either way, and the return link below still carries the invoice.
 
-The sheet loads `stepUpUrl` in its own web view and ends with the result the return link at
-the end of the check carries.
+The return link is your sheet's `returnUrl` with these query fields:
 
-- **`stepUpUrl` is a page of your server, not GetPayIn's `step_up_url`.** The issuer only
-  renders its form for a POST that carries the `access_token`. Your page makes the POST: it
-  is a page with a form that holds the token in a field named `JWT` and submits itself to
-  GetPayIn's `step_up_url`, served to the app by your server. The token does reach the
-  device's web view that way, inside your page. It stays out of the app's JavaScript and out
-  of the answer `chargeSavedCard` returns. **Never put the token in `stepUpUrl`**: an address
-  is kept in the web view's history and in logs.
-- **`stepUpUrl` has to be an `https:` address.** The page carries the access token in a form,
-  so a plain `http:` address, or any other scheme, is not shown: the sheet settles with
-  `outcome_unknown` and does not offer another card, because the charge is alive on your
-  server. Test it against an `https:` address too, for example a tunnel.
-- **`invoiceId` is the invoice the charge made**, from the `202`. The check ends on a return
-  link, and this is what ties the link to this charge: a link naming another invoice, or
-  none, is passed over and the sheet goes on waiting.
-- **Your server completes the authentication.** When the issuer sends the payer back, your
-  server calls `tokens/authentication/complete` with the `card_token`, `invoice_id` and
-  `authentication_transaction_id` from the `202`. It answers with JSON, not a redirect, so
-  your server builds the return link itself and ends the payer on a page that navigates to
-  it.
-- **The return link is the sheet's `returnUrl` with these query fields:**
+| Field            | Value                                                                             |
+| ---------------- | --------------------------------------------------------------------------------- |
+| `success`        | `1` when the charge is paid, `0` when it is not. Leave it out if you do not know. |
+| `invoice_id`     | The invoice the charge made, the same as the `202`'s.                             |
+| `invoice_status` | Optional. `PAID` when the charge is paid.                                         |
+| `state`          | Only when you opened the checkout with an `expectedReturnState`.                  |
 
-  | Field            | Value                                                                             |
-  | ---------------- | --------------------------------------------------------------------------------- |
-  | `success`        | `1` when the charge is paid, `0` when it is not. Leave it out if you do not know. |
-  | `invoice_id`     | The invoice the charge made, the same as the `202`'s.                             |
-  | `invoice_status` | Optional. `PAID` when the charge is paid.                                         |
-  | `state`          | The value you pass as `returnState`.                                              |
+For example `myapp://payment-return?success=1&invoice_id=4512&invoice_status=PAID`. When
+the outcome is not known, for example because `tokens/authentication/complete` timed out,
+send no `success`. The checkout then ends with `unreadable_return_link`, which the sheet
+does not offer a retry for, and your server reads the invoice.
 
-  For example `myapp://payment-return?success=1&invoice_id=4512&invoice_status=PAID&state=k3-9_Zq`.
-  When the outcome is not known, for example because `tokens/authentication/complete` timed
-  out, send no `success`. The sheet then ends with `unreadable_return_link` and offers no
-  retry, and your server reads the invoice.
+A payer who closes the challenge during the check may already have answered the issuer, so
+the sheet reports `outcome_unknown`, never `cancelled`.
 
-- **Put a state on that link and pass it as `returnState`.** `tokens/charge` takes no
-  `return_state`, so the value is yours to choose: your server picks it when it builds the
-  link, and hands the same value to the app in the answer, as `returnState`. Use a fresh one
-  for each charge. The sheet then takes only a link that carries it, and passes over any
-  other, including one a web page or another app made up. The sheet does not use the
-  payment's `expectedReturnState` here: a saved card charge makes its own invoice.
+**If `chargeSavedCard` rejects, the sheet does not offer the payer another card.** Your
+server may have charged the card and then lost the answer, and "try another card" is how
+one payment becomes two. The sheet settles with `outcome_unknown` instead, and your server
+reads the invoice.
 
-A payer who closes the sheet during the check may already have answered the issuer, so the
-sheet reports `outcome_unknown`, never `cancelled`.
-
-**If it rejects, the sheet does not offer the payer another card.** Your server may have
-charged the card and then lost the answer, and "try another card" is how one payment
-becomes two. The sheet settles with `outcome_unknown` instead, and your server reads the
-invoice.
+**The sheet's place is lent to one checkout, and only while `chargeSavedCard` runs.**
+JavaScript cannot tell which call opened a checkout, so during that time the first
+checkout opened from anywhere takes the place. Open nothing else while a saved card is
+being charged. A second checkout is refused with `GetPayInSessionBusyError`, as is any
+checkout opened while the sheet is up and no charge is running.
 
 ## Asking for a billing address
 

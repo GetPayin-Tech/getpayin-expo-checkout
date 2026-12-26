@@ -128,6 +128,12 @@ tested the Android browser sheet will hit this the first time it runs on an iPho
 Another checkout is still open, almost always a double tap on Pay. Guard the button with
 `GetPayInCheckout.busy`, or catch and ignore it.
 
+The payment sheet counts as an open checkout. It lends its place to one checkout while
+your `chargeSavedCard` runs, meant for the issuer's challenge, opened with
+`GetPayInCheckout.open`. During that time the first checkout opened from anywhere takes
+the place. One opened while the sheet is up and no charge is running is refused with this
+error.
+
 ## A real payment came back as `cancelled`
 
 The browser sheet reported its own dismissal and no return link followed within the grace

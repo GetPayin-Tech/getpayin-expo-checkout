@@ -229,17 +229,12 @@ reason to ask for payment again before the invoice has been checked on your serv
 ### Payment sheet types
 
 `PaymentSheetConfiguration` takes the same `expectedInvoiceId` and `expectedReturnState`.
-`chargeSavedCard` answers with a `SavedCardAnswer`, which is a `CheckoutResult` or a
-`SavedCardAuthentication` when the issuer wants to challenge the payer:
-
-```ts
-interface SavedCardAuthentication {
-  readonly requiresAuthentication: true;
-  readonly stepUpUrl: string; // an `https:` page of your server that shows the issuer's check
-  readonly invoiceId: string | number; // the invoice the charge made
-  readonly returnState?: string;
-}
-```
+`chargeSavedCard` is `(card: SavedCard) => Promise<CheckoutResult>`. When the issuer wants
+to challenge the payer, it opens the challenge page your server returns with
+`GetPayInCheckout.open`, passing the `202`'s `invoice_id` as `expectedInvoiceId`, and
+returns what that checkout settles with. The sheet lends that one checkout its place in the
+one-checkout-at-a-time guard while `chargeSavedCard` runs. A `cancelled` from it, and a
+rejection, end the sheet as `outcome_unknown`.
 
 See [Saved cards](hosted-fields.md#saved-cards) for the flow, and
 [Held, refused and paused payments](hosted-fields.md#held-refused-and-paused-payments) for
@@ -250,8 +245,7 @@ See [Saved cards](hosted-fields.md#saved-cards) for the flow, and
 `CheckoutOptions`, `CheckoutPresentation`, `CheckoutPresenter`, `CheckoutRequest`,
 `CheckoutResultCodeName`, `CheckoutStatusName`, `GetPayInCheckoutViewProps`,
 `GetPayInProviderProps`, `NavigationContext`, `NavigationRequest`, `PlatformName`,
-`ReturnResolution`, `NativeIntentEvent`, `CardSaveResult`, `CardSaveStatusName`,
-`SavedCardAnswer`, `SavedCardAuthentication`.
+`ReturnResolution`, `NativeIntentEvent`, `CardSaveResult`, `CardSaveStatusName`.
 
 ## Errors
 

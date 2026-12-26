@@ -34,10 +34,6 @@ All notable changes to this package are documented here. The format follows
   and the sheet ends `outcome_unknown` because the charge was sent. Host the new
   `docs/paylink-fields.html`. `FIELDS_PAGE_VERSION` and `WALLET_PAGE_FRAGMENT_PREFIX` are
   exported, and `FieldsReady` has an optional `pageVersion`.
-- `chargeSavedCard` is typed to return `SavedCardAnswer`, a `CheckoutResult` or a
-  `SavedCardAuthentication`. A function that returns a `CheckoutResult` still compiles. Code
-  that calls the configuration's `chargeSavedCard` itself now has to tell the two apart,
-  with `needsAuthentication`.
 - The return link reader now also reads `state` and `external_reference`. A return link
   whose own query carries a name that folds onto either of them, such as `State`, `STATE`
   or `externalReference`, reads as `unreadable_return_link`, as `Success` and `invoiceId`
@@ -70,11 +66,15 @@ All notable changes to this package are documented here. The format follows
 - `externalReference` on `CheckoutResult` and `CardSaveResult`: the `external_reference` the
   return link carried, for information only. The app cannot check a signature, so your
   server verifies the link and acts only on the values that returns.
-- `SavedCardAuthentication`, `SavedCardAnswer` and `needsAuthentication`: a saved card's
-  charge can answer that the issuer wants to challenge the payer, with the page of your
-  server that shows the check, which has to be an `https:` address. The sheet shows it in
-  its own web view, bound to the invoice the charge made, and ends with the result the
-  return link carries.
+- A saved card's charge can be challenged by the issuer. `chargeSavedCard` still returns a
+  `CheckoutResult`: when the issuer asks, open the challenge page of your server with
+  `GetPayInCheckout.open`, passing the `202`'s `invoice_id` as `expectedInvoiceId`, and
+  return what it settles with. The sheet lends that one checkout its place in the
+  one-checkout-at-a-time guard while `chargeSavedCard` runs; a
+  checkout opened at any other time is still refused. A `cancelled` result from a saved
+  card ends the sheet as `outcome_unknown`, because the payer may have answered the issuer
+  before closing. A `paid` result naming an `invoiceStatus` other than `PAID` is reported
+  as `not_paid`, and any result carrying `payment_pending` is reported as `not_paid`.
 - `payment_pending`, `payment_refused` and `card_acceptance_paused` in the sheet's state
   machine, with `pendingResult`, `pausedResult`, `stopResultFor` and `verdictForSavedCard`,
   and two new strings, `paymentPending` and `cardPaymentsPaused`.
