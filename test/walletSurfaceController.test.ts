@@ -46,7 +46,7 @@ function buildSurface(overrides: Partial<WalletSurfaceOptions> = {}) {
  * ends unconfirmed.
  */
 describe('the page marking its charge', () => {
-  /*
+  /**
    * The charge runs for seconds after the wallet's own sheet closes, and a host that
    * stops waiting in that window reports a payment that may well go through as one that
    * did not.
@@ -60,7 +60,7 @@ describe('the page marking its charge', () => {
     expect(onCharging).toHaveBeenCalledTimes(1);
   });
 
-  /* The page may have marked it just before it was emptied, and that charge is out. */
+  /** The page may have marked it just before it was emptied, and that charge is out. */
   it('says so to the other callback once the surface has left', () => {
     const { surface, onCharging, onChargingAfterLeaving } = buildSurface();
 
@@ -115,7 +115,7 @@ describe('a wallet that cannot be shown', () => {
 });
 
 describe('the issuer’s check', () => {
-  /* Both platforms can report the same mark twice: iOS as a navigation, Android as an address. */
+  /** Both platforms can report the same mark twice: iOS as a navigation, Android as an address. */
   it('is reported once per change, not once per message', () => {
     const { surface, onChallenge } = buildSurface();
 
@@ -127,7 +127,7 @@ describe('the issuer’s check', () => {
     expect(onChallenge.mock.calls).toEqual([[true], [false]]);
   });
 
-  /* A check that is passed is followed by the charge, not by the check going. */
+  /** A check that is passed is followed by the charge, not by the check going. */
   it('is left standing when the charge follows it', () => {
     const { surface, onChallenge, onCharging } = buildSurface();
 
@@ -174,7 +174,7 @@ describe('what may hold the wallet’s page', () => {
     expect(surface.mayNavigateTo('data:text/html,<p>hi', true)).toBe(false);
   });
 
-  /* The wallet and the bank draw their own steps in frames. */
+  /** The wallet and the bank draw their own steps in frames. */
   it('never judges a frame', () => {
     const { surface } = buildSurface();
 

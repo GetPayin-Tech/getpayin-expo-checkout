@@ -546,8 +546,9 @@ export function verdictForPending(
  * - Any answer carrying `payment_pending` ends the sheet as `not_paid` and held, whatever
  *   invoice status it came with and whether its status is `paid` or `not_paid`: a held
  *   charge is not a payment, and no other card is offered. A `cancelled` status is the
- *   exception: it is read first, so with `payment_pending` it ends as `outcome_unknown`. It is read before the paid-claim rule, which would otherwise replace its
- *   code with an unexpected invoice status.
+ *   exception: it is read first, so with `payment_pending` it ends as `outcome_unknown`.
+ *   The `payment_pending` rule itself is read before the paid-claim rule, which would
+ *   otherwise replace its code with an unexpected invoice status.
  *
  * What is left is read as every other answer is: a plain decline is the payer's to try
  * again after, and anything else ends the sheet.

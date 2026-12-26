@@ -78,7 +78,7 @@ describe('what is in flight', () => {
     expect(anotherPaymentIsOut(sheet({ chargingSavedCard: true }))).toBe(true);
   });
 
-  /* A saved card is charged on an invoice of its own, so the two would be two payments. */
+  /** A saved card is charged on an invoice of its own, so the two would be two payments. */
   it('refuses a saved card while a wallet that never answered could still charge', () => {
     expect(savedCardWouldBeSecond(sheet())).toBe(false);
     expect(savedCardWouldBeSecond(sheet({ walletUnanswered: true }))).toBe(true);
@@ -95,12 +95,12 @@ describe('the wallet the sheet shows', () => {
     expect(walletShown(sheet({ walletUnavailable: true }), 'ios', BOTH_WALLETS)).toBeUndefined();
   });
 
-  /* It is one tap from a second charge while anything else is in flight. */
+  /** It is one tap from a second charge while anything else is in flight. */
   it('is taken away while another payment is out', () => {
     expect(walletShown(sheet({ chargingSavedCard: true }), 'ios', BOTH_WALLETS)).toBeUndefined();
   });
 
-  /* Its surface is where its own payment runs, so it stays for that one. */
+  /** Its surface is where its own payment runs, so it stays for that one. */
   it('stays while its own payment is the one in flight', () => {
     expect(walletShown(sheet({ walletOpen: true }), 'ios', BOTH_WALLETS)).toBe(
       PaymentWallet.ApplePay,
@@ -194,7 +194,7 @@ describe('what leaving means', () => {
     expect(resultOfLeaving(paused)).toBe(paid);
   });
 
-  /* What the page or the server said may well say to try another card. */
+  /** What the page or the server said may well say to try another card. */
   it('says it in the sheet’s own words', () => {
     expect(unconfirmedResult({ outcomeUnknown: 'Ask your bank.' }).message).toBe('Ask your bank.');
   });
@@ -204,7 +204,7 @@ describe('what a failure means', () => {
   const declined = { type: 'error', failure: FieldsFailure.CardInvalid } as const;
   const fatal = { type: 'error', failure: FieldsFailure.SessionInvalid } as const;
 
-  /* Nobody knows whether this payer paid. */
+  /** Nobody knows whether this payer paid. */
   it('is unconfirmed once the charge has left', () => {
     expect(
       verdictForFailure(sheet({ card: { ...filledCard(), chargeStarted: true } }), declined),
@@ -214,7 +214,7 @@ describe('what a failure means', () => {
     });
   });
 
-  /* Offering a retry would free the sheet mid-charge. */
+  /** Offering a retry would free the sheet mid-charge. */
   it('waits while another payment is in flight', () => {
     expect(verdictForFailure(sheet({ walletOpen: true }), fatal)).toMatchObject({ act: 'hold' });
     expect(verdictForFailure(sheet({ walletOpen: true }), declined)).toMatchObject({
@@ -229,7 +229,7 @@ describe('what a failure means', () => {
     });
   });
 
-  /* Something paid it, and the sheet cannot say what. */
+  /** Something paid it, and the sheet cannot say what. */
   it('is unconfirmed for an invoice GetPayIn says is already paid', () => {
     expect(
       verdictForFailure(sheet(), { type: 'error', failure: FieldsFailure.AlreadyPaid }),
@@ -240,7 +240,7 @@ describe('what a failure means', () => {
     expect(verdictForFailure(sheet(), fatal)).toMatchObject({ act: 'handOver' });
   });
 
-  /* That wallet can still charge, so the hosted checkout would be a second way to pay. */
+  /** That wallet can still charge, so the hosted checkout would be a second way to pay. */
   it('is unconfirmed after a wallet that never answered', () => {
     expect(verdictForFailure(sheet({ walletUnanswered: true }), fatal)).toMatchObject({
       act: 'settle',
@@ -275,7 +275,7 @@ describe('what an answer means', () => {
     ).toMatchObject({ act: 'settle' });
   });
 
-  /* Another try could be a second payment, and a payment could be one of two. */
+  /** Another try could be a second payment, and a payment could be one of two. */
   it('ends unconfirmed after a wallet charge nobody was holding for', () => {
     expect(
       verdictForResult(sheet({ walletStray: true }), { status: CheckoutStatus.Paid }),
