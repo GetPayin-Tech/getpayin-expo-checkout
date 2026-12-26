@@ -135,4 +135,71 @@ describe('SessionGuard.lend', () => {
     finishOther();
     await other;
   });
+
+  it('stays busy while the lent checkout is open after the sheet has ended', async () => {
+    const { guard, release, sheet } = held();
+    let finishChallenge = (): void => {};
+    let started = (): void => {};
+    const challengeUp = new Promise<void>((resolve) => (started = resolve));
+    const charge = guard.lend(() =>
+      guard.run(
+        () =>
+          new Promise<string>((resolve) => {
+            started();
+            finishChallenge = () => resolve('challenge');
+          }),
+      ),
+    );
+
+    await challengeUp;
+    release();
+    await sheet;
+
+    expect(guard.busy).toBe(true);
+    finishChallenge();
+    await expect(charge).resolves.toBe('challenge');
+    expect(guard.busy).toBe(false);
+  });
+
+  it('refuses a new checkout while the lent one is open after the sheet has ended', async () => {
+    const { guard, release, sheet } = held();
+    let finishChallenge = (): void => {};
+    let started = (): void => {};
+    const challengeUp = new Promise<void>((resolve) => (started = resolve));
+    const charge = guard.lend(() =>
+      guard.run(
+        () =>
+          new Promise<string>((resolve) => {
+            started();
+            finishChallenge = () => resolve('challenge');
+          }),
+      ),
+    );
+
+    await challengeUp;
+    release();
+    await sheet;
+
+    await expect(guard.run(async () => 'second')).rejects.toBeInstanceOf(GetPayInSessionBusyError);
+    finishChallenge();
+    await charge;
+    await expect(guard.run(async () => 'after')).resolves.toBe('after');
+  });
+
+  it('treats a checkout started after the sheet ended as an ordinary one', async () => {
+    const { guard, release, sheet } = held();
+    let answer = (): void => {};
+    const charge = guard.lend(async () => {
+      await new Promise<void>((resolve) => (answer = resolve));
+
+      return guard.run(async () => 'late');
+    });
+
+    release();
+    await sheet;
+    answer();
+
+    await expect(charge).resolves.toBe('late');
+    expect(guard.busy).toBe(false);
+  });
 });

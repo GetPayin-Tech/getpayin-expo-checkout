@@ -13,20 +13,28 @@ export class SessionGuard {
   /** The loan the holder has made, or `undefined`. */
   private loan: Loan | undefined;
 
-  /** True while a checkout is running. */
+  /** The loan whose checkout is running, or `undefined`. It can outlive the holder. */
+  private lentRun: Loan | undefined;
+
+  /** True while a checkout is running, the one a holder lent its place to included. */
   get busy(): boolean {
-    return this.holder !== undefined;
+    return this.holder !== undefined || this.lentRun !== undefined;
   }
 
   /**
    * Runs `work`, refusing to start while another run is in flight.
    *
    * @throws {GetPayInSessionBusyError} when a checkout is already running, unless this one
-   *   takes the place the holder lent through {@link SessionGuard.lend}.
+   *   takes the place the holder lent through {@link SessionGuard.lend}. A checkout that
+   *   was lent a place counts as running until it ends, even after its holder has.
    */
   async run<T>(work: () => Promise<T>): Promise<T> {
     if (this.holder !== undefined) {
       return this.runLent(work);
+    }
+
+    if (this.lentRun !== undefined) {
+      throw new GetPayInSessionBusyError();
     }
 
     const run = {};
@@ -51,7 +59,8 @@ export class SessionGuard {
    * The loan covers one checkout at a time, and that checkout never frees the holder's
    * place. It ends with `work`, and it ends with the holder: a charge can outlast the sheet
    * that started it, and by then another checkout may hold the place. A checkout started
-   * when no `lend` is running is refused as before.
+   * when no `lend` is running is refused as before. A loan whose holder has ended lends
+   * nothing new, and a checkout that began on a loan keeps the guard busy until it ends.
    *
    * JavaScript has nothing that follows a call through its awaits, so the loan is a window
    * in time and not tied to the call that opened `work`: while `work` runs, the first
@@ -88,11 +97,13 @@ export class SessionGuard {
     }
 
     loan.taken = true;
+    this.lentRun = loan;
 
     try {
       return await work();
     } finally {
       loan.taken = false;
+      this.lentRun = undefined;
     }
   }
 }
