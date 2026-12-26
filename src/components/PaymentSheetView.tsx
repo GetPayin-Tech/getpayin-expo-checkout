@@ -35,6 +35,7 @@ import {
   verdictForResult,
   verdictForWalletFailure,
   walletShown,
+  withAnswer,
 } from '../sheet/paymentSheetState';
 import type { PaymentSheetState, SheetFlags } from '../sheet/paymentSheetState';
 import { cardBrandLabel, hasCardExpired } from '../sheet/savedCard';
@@ -174,7 +175,8 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
    * Shows the payer the payment went through, then closes.
    *
    * A sheet that vanishes the instant the gateway answers leaves them wondering whether
-   * it did. The answer is already in hand, so nothing here can change it.
+   * it did. The answer is already in hand, so nothing here can change it: it is recorded
+   * for the pause, so a payer who closes the sheet during it gets that answer back.
    */
   const settleAfterSaying = useCallback(
     (result: CheckoutResult, pause: number) => {
@@ -182,6 +184,7 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
         return;
       }
 
+      setFlags((was) => withAnswer(was, result));
       setScreen('done');
       closing.current = setTimeout(() => settle(result), pause);
     },

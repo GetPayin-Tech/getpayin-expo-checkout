@@ -95,6 +95,14 @@ All notable changes to this package are documented here. The format follows
 - The sheet shows a saved card's failure on the card list, where before it was only shown on
   the card form.
 
+### Fixed
+
+- Closing the payment sheet while it says "Payment complete" now returns that `paid`
+  result, for a card, a wallet and a saved card alike. Before, a close in that pause
+  returned `cancelled` (or `outcome_unknown` while a charge was still marked in flight)
+  even though the payment had gone through, and the app could take a second payment. This
+  affects 0.2.0 too.
+
 ## [0.2.0] - 2026-11-30
 
 ### Added

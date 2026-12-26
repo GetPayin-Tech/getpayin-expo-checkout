@@ -21,6 +21,7 @@ import {
   verdictForResult,
   verdictForWalletFailure,
   walletShown,
+  withAnswer,
 } from '../src/sheet/paymentSheetState';
 import type { PaymentSheetState } from '../src/sheet/paymentSheetState';
 import { CheckoutResultCode, CheckoutStatus } from '../src/types';
@@ -165,6 +166,32 @@ describe('what leaving means', () => {
     const paid = { status: CheckoutStatus.Paid, invoiceId: '4512' };
 
     expect(resultOfLeaving(sheet({ answer: paid, walletOpen: true }))).toBe(paid);
+  });
+
+  /*
+   * The charge that produced a paid answer is still marked in flight while the sheet tells
+   * the payer the payment went through, so a close in that pause must return the answer,
+   * not unconfirmed, and never cancelled.
+   */
+  it.each([
+    ['a card charge', { card: { ...filledCard(), chargeStarted: true } }],
+    ['a wallet charge', { walletCharging: true, walletOpen: true }],
+    ['a saved card charge', { chargingSavedCard: true }],
+    ['nothing marked', {}],
+  ] as const)('is the paid answer during the pause after %s', (_name, flags) => {
+    const paid = { status: CheckoutStatus.Paid, invoiceId: '4512' };
+    const verdict = verdictForResult(sheet(flags), paid);
+
+    expect(verdict).toMatchObject({ act: 'settle', result: paid });
+
+    if (verdict.act !== 'settle') {
+      return;
+    }
+
+    const { card, ...held } = sheet(flags);
+    const paused = { ...withAnswer(held, verdict.result), card };
+
+    expect(resultOfLeaving(paused)).toBe(paid);
   });
 
   /* What the page or the server said may well say to try another card. */

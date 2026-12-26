@@ -254,6 +254,19 @@ export function resultOfLeaving(
   return { status: CheckoutStatus.Cancelled, message: 'The payer closed the checkout.' };
 }
 
+/**
+ * The sheet's flags once it has an answer it is about to show.
+ *
+ * Set when the sheet starts telling the payer the payment went through, before it closes:
+ * the charge that produced the answer is still marked in flight until then, so a leave in
+ * that pause would otherwise be read as unconfirmed, or as cancelled when nothing is marked.
+ * With the answer recorded, leaving returns it, and the timer that would have closed the
+ * sheet settles with the same result.
+ */
+export function withAnswer(flags: SheetFlags, answer: CheckoutResult): SheetFlags {
+  return { ...flags, answer };
+}
+
 /** What the sheet does next about something that happened. */
 export type SheetVerdict =
   /** Settle the sheet with this result. */
