@@ -105,6 +105,13 @@ const TAP_SLOP = 18;
  *
  * Keep it mounted until `onComplete`. A surface that leaves ends its page, and a charge
  * its page had already marked is reported to `onChargingAfterLeaving` instead.
+ *
+ * `latest` holds everything the controller reads when it is called, rather than when it is
+ * built. The page carries the client token in its fragment, which a browser never sends to
+ * a server, and it is spent on one payment within the hour. There is one surface per
+ * payment: a surface that goes ends its page, because the web view outlives the view, and a
+ * wallet charge it was still preparing would otherwise go out seconds later with nobody
+ * holding for it. `touchFrom` is where a touch went down, until it is lifted or cancelled.
  */
 export function WalletButton(props: WalletButtonProps): React.JSX.Element {
   const {
@@ -122,7 +129,6 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
   /** True once the page has finished loading, which an HTTP error is read against. */
   const loaded = useRef(false);
 
-  /* Everything the controller reads when it is called, rather than when it is built. */
   const latest = useRef(props);
 
   useEffect(() => {
@@ -131,10 +137,6 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
 
   const platformProps = useMemo(() => buildCheckoutWebViewProps(Platform.OS), []);
 
-  /*
-   * The page carries the client token in its fragment, which a browser never sends to a
-   * server, and it is spent on one payment within the hour.
-   */
   const uri = useMemo(
     () =>
       walletPageUrl({
@@ -146,11 +148,6 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
     [pageUrl, session, wallet],
   );
 
-  /*
-   * One surface per payment. A surface that goes ends its page: the web view outlives the
-   * view, and a wallet charge it was still preparing would otherwise go out seconds later
-   * with nobody holding for it.
-   */
   useEffect(() => {
     const controller = new WalletSurfaceController({
       session,
@@ -222,7 +219,6 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
     [pageUrl],
   );
 
-  /* Where a touch went down, until it is lifted or cancelled. */
   const touchFrom = useRef<{ readonly x: number; readonly y: number } | undefined>(undefined);
 
   const handleTouchStart = useCallback((event: TouchEvent) => {

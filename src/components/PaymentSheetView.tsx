@@ -343,7 +343,10 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
    * and can still cancel.
    *
    * Coming back starts the grace period rather than ending the hold, because a wallet's
-   * charge goes out a few seconds after its own sheet closes.
+   * charge goes out a few seconds after its own sheet closes. When the grace period is up
+   * and nothing was charged, the sheet is the payer's again, unless a charge nobody was
+   * holding for came in while they were away: that one can still go through, and anything
+   * started now would be a second payment, so the sheet ends unconfirmed.
    */
   useEffect(() => {
     const watch = AppState.addEventListener('change', (next) => {
@@ -374,11 +377,6 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
 
       clearTimeout(walletRelease.current);
       walletRelease.current = setTimeout(() => {
-        /*
-         * The payer is back and nothing was charged, so the sheet is theirs again —
-         * unless a charge nobody was holding for came in while they were away. That one
-         * can still go through, and anything started now would be a second payment.
-         */
         setFlags((was) => {
           if (was.walletStray) {
             settle(unconfirmedResult(config.strings));

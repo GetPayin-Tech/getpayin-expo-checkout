@@ -40,6 +40,11 @@ export const GetPayInPaymentSheet = {
    * It holds the one-checkout-at-a-time guard while it is open, so a second sheet is
    * refused and `GetPayInCheckout.busy` is true.
    *
+   * A payment opened with `tokenize` keeps nothing unless the payer agrees on GetPayIn's
+   * own row, and that row is only drawn for a sheet told to keep the card. That is said
+   * through `onDiagnostic` rather than refused: the payment is a good one, and a sale is
+   * not worth failing over a card that was never asked for.
+   *
    * @throws {GetPayInConfigError} when the return URL, the session's checkout URL,
    *   `expectedInvoiceId` or `expectedReturnState` is unusable.
    * @throws {GetPayInProviderMissingError} when no `<GetPayInProvider>` is mounted.
@@ -57,12 +62,6 @@ export const GetPayInPaymentSheet = {
       throw new GetPayInProviderMissingError();
     }
 
-    /*
-     * A payment opened with `tokenize` keeps nothing unless the payer agrees on GetPayIn's
-     * own row, and that row is only drawn for a sheet told to keep the card. Said rather
-     * than refused: the payment is a good one, and a sale is not worth failing over a card
-     * that was never asked for.
-     */
     if (configuration.keepTheCard !== true && wasOpenedToKeepTheCard(configuration.session)) {
       configuration.onDiagnostic?.(CARD_SAVE_NOT_ASKED);
     }
