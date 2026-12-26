@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createPresenterLink } from '../src/sheet/presenterLink';
+import { createMountLink, createPresenterLink } from '../src/sheet/presenterLink';
 import { createSheetSlot } from '../src/sheet/sheetSlot';
 import { CheckoutStatus } from '../src/types';
 import type { CheckoutResult } from '../src/types';
@@ -66,5 +66,73 @@ describe('the provider mount, as seen by an open sheet', () => {
     await Promise.resolve();
 
     expect(answer).toHaveBeenCalledExactlyOnceWith(PAID);
+  });
+});
+
+describe('a provider that stays hidden', () => {
+  it('tells the provider to take the sheet away once it answers the sheet', async () => {
+    const slot = createSheetSlot();
+    const answer = vi.fn();
+    const onAbandon = vi.fn();
+    const link = createPresenterLink(slot, { register: vi.fn(), unregister: vi.fn() }, onAbandon);
+
+    slot.open(answer);
+    slot.watchLeaving(() => PAID);
+    link(vi.fn())();
+
+    expect(onAbandon).not.toHaveBeenCalled();
+
+    await Promise.resolve();
+
+    expect(answer).toHaveBeenCalledExactlyOnceWith(PAID);
+    expect(onAbandon).toHaveBeenCalledOnce();
+  });
+
+  it('does not take the sheet away when the provider is shown again at once', async () => {
+    const slot = createSheetSlot();
+    const onAbandon = vi.fn();
+    const link = createPresenterLink(slot, { register: vi.fn(), unregister: vi.fn() }, onAbandon);
+    const present = vi.fn();
+
+    slot.open(vi.fn());
+    link(present)();
+    link(present);
+
+    await Promise.resolve();
+
+    expect(onAbandon).not.toHaveBeenCalled();
+  });
+});
+
+describe('the hosted checkout mount', () => {
+  function hosted() {
+    const registry = { register: vi.fn(), unregister: vi.fn() };
+    const dispose = vi.fn();
+
+    return { dispose, link: createMountLink(registry, dispose), registry };
+  }
+
+  it('closes the checkout only after a microtask, once the provider is really gone', async () => {
+    const { dispose, link } = hosted();
+
+    link(vi.fn())();
+
+    expect(dispose).not.toHaveBeenCalled();
+
+    await Promise.resolve();
+
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  it('leaves an open checkout alone when the effect is set up again straight away', async () => {
+    const { dispose, link } = hosted();
+    const present = vi.fn();
+
+    link(present)();
+    link(present);
+
+    await Promise.resolve();
+
+    expect(dispose).not.toHaveBeenCalled();
   });
 });

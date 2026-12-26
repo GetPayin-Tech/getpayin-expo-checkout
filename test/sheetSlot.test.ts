@@ -164,3 +164,24 @@ describe('a second sheet while one is open', () => {
     expect(checkoutGuard.busy).toBe(false);
   });
 });
+
+describe('a late answer from an earlier sheet', () => {
+  it('does not settle the sheet opened after it', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const slot = createSheetSlot();
+    const firstKey = slot.open(first);
+
+    slot.abandon();
+
+    const secondKey = slot.open(second);
+
+    slot.close(PAID, firstKey);
+
+    expect(second).not.toHaveBeenCalled();
+
+    slot.close(PAID, secondKey);
+
+    expect(second).toHaveBeenCalledExactlyOnceWith(PAID);
+  });
+});

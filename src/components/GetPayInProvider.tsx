@@ -25,7 +25,7 @@ import {
 } from '../sessions/registry';
 import { createSessionHost } from '../sessions/sessionHost';
 import type { PaymentSheetConfiguration } from '../sheet/paymentSheetConfiguration';
-import { createPresenterLink } from '../sheet/presenterLink';
+import { createMountLink, createPresenterLink } from '../sheet/presenterLink';
 import { createSheetSlot } from '../sheet/sheetSlot';
 import type { CheckoutRequest, CheckoutResult, GetPayInProviderProps } from '../types';
 import { GetPayInCheckoutView } from './GetPayInCheckoutView';
@@ -78,14 +78,22 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
     [],
   );
 
-  useEffect(() => {
-    registerPresenter(host.present);
+  /**
+   * Registers the hosted checkout's presenter, and closes an open checkout once the provider
+   * is really gone. The close waits a microtask, as the sheet's does, so an effect that React
+   * sets up again straight away, as StrictMode and an `<Activity>` reveal do, does not close
+   * a checkout that is still on screen, a saved card's challenge included.
+   */
+  const hostLink = useMemo(
+    () =>
+      createMountLink(
+        { register: registerPresenter, unregister: unregisterPresenter },
+        host.dispose,
+      ),
+    [host],
+  );
 
-    return () => {
-      unregisterPresenter(host.present);
-      host.dispose();
-    };
-  }, [host]);
+  useEffect(() => hostLink(host.present), [hostLink, host]);
 
   /** The payment sheet this provider is showing, and what it answers to. */
   const [sheet, setSheet] = useState<
@@ -119,16 +127,18 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
   /**
    * Registers the sheet presenter, and when the provider unmounts with a sheet open,
    * answers it with what leaving would give, so the caller's promise settles and the
-   * checkout guard is released. The answer waits a microtask, so an effect that React sets up
-   * again straight away, as StrictMode and a Suspense reveal do, does not answer a sheet that
-   * is still on screen.
+   * checkout guard is released, and takes the sheet away so that showing the provider again
+   * does not bring back a view nobody is waiting on. The answer waits a microtask, so an
+   * effect that React sets up again straight away, as StrictMode and a Suspense reveal do,
+   * does not answer a sheet that is still on screen.
    */
   const presenterLink = useMemo(
     () =>
-      createPresenterLink(slot, {
-        register: registerSheetPresenter,
-        unregister: unregisterSheetPresenter,
-      }),
+      createPresenterLink(
+        slot,
+        { register: registerSheetPresenter, unregister: unregisterSheetPresenter },
+        () => setSheet(undefined),
+      ),
     [slot],
   );
 
@@ -142,12 +152,20 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
     [slot],
   );
 
-  /** Answers the sheet's caller once, and takes the sheet away. */
+  /**
+   * Answers the sheet's caller once, and takes the sheet away. Only the sheet with `key` is
+   * answered and taken away: a late answer from a view that was abandoned must not settle
+   * one opened after it.
+   */
   const closeSheet = useCallback(
-    (result: CheckoutResult) => {
-      slot.close(result);
+    (result: CheckoutResult, key: number) => {
+      slot.close(result, key);
       setSheet((open) => {
-        open?.answer(result);
+        if (open?.key !== key) {
+          return open;
+        }
+
+        open.answer(result);
 
         return undefined;
       });
@@ -246,7 +264,7 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
                 <PaymentSheetView
                   key={sheet.key}
                   configuration={sheet.configuration}
-                  onComplete={closeSheet}
+                  onComplete={(result) => closeSheet(result, sheet.key)}
                   onLeavingChange={watchLeaving}
                   {...(sheet.configuration.onHandover === undefined
                     ? {}

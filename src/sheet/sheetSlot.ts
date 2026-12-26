@@ -32,8 +32,13 @@ export interface SheetSlot {
   /** Replaces what leaving the open sheet means right now. */
   readonly watchLeaving: (leave: () => CheckoutResult) => void;
 
-  /** Answers the open sheet's caller with `result`, once. Does nothing when none is open. */
-  readonly close: (result: CheckoutResult) => void;
+  /**
+   * Answers the open sheet's caller with `result`, once. Does nothing when none is open.
+   *
+   * With a `key`, only the sheet that `open` gave that number to is answered: a late
+   * answer from a view that was abandoned must not settle a sheet opened after it.
+   */
+  readonly close: (result: CheckoutResult, key?: number) => void;
 
   /** Answers the open sheet's caller with what leaving means now, if a sheet is open. */
   readonly abandon: () => void;
@@ -45,7 +50,11 @@ export function createSheetSlot(): SheetSlot {
   let leave: (() => CheckoutResult) | undefined;
   let opened = 0;
 
-  const close = (result: CheckoutResult): void => {
+  const close = (result: CheckoutResult, key?: number): void => {
+    if (key !== undefined && key !== opened) {
+      return;
+    }
+
     const answering = answer;
 
     answer = undefined;
