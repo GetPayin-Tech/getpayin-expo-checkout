@@ -109,6 +109,44 @@ export interface PaymentSheetViewProps {
  *
  * `stateNow` holds the sheet's state as of the latest render, for a callback that outlives
  * the render it was made in.
+ *
+ * The held failure is a card-box failure kept while another payment was in flight, for once
+ * that one has ended.
+ *
+ * The wallet touched flag is true while a tap on the wallet button is recent enough to mean
+ * the wallet opened.
+ *
+ * The mount effect marks the sheet live while it is mounted, and finished once it is not.
+ * It is set again on every setup, so StrictMode's double-invoke of this effect does not leave
+ * a live sheet that can no longer settle. Once the view is gone, a late answer, such as one
+ * that arrives after the provider was unmounted, changes no state and starts no timer.
+ *
+ * The settle callback ends the sheet once, with what it knows.
+ *
+ * The settleAfterSaying callback shows the payer the payment went through, then closes. A
+ * sheet that vanishes the instant the gateway answers leaves them wondering whether it did.
+ * The answer is already in hand, so nothing here can change it: it is recorded for the pause,
+ * so a payer who closes the sheet during it gets that answer back.
+ *
+ * The takeHeldFailure callback acts on a held card-box failure. It does so only now that
+ * the payment in flight has ended without paying: the box was not what the payer was paying
+ * with, and a handover offered mid-charge would free the sheet.
+ *
+ * The onWalletTapped callback notes that the payer tapped the wallet button, for a while.
+ * The tap and the app going away are read together: either alone says nothing.
+ *
+ * The wallet hold effect holds the sheet while the payer is in the wallet's own sheet, and
+ * for a while after. Any state but active counts as leaving, as it does for the browser
+ * checkout: Android pauses the app behind Google Pay, iOS makes it inactive behind Apple Pay.
+ * It counts as the wallet only on the screen that shows one, and only right after a touch on
+ * its button, so a payer who pulls down a notification or takes a call is held by nothing and
+ * can still cancel.
+ *
+ * Coming back starts the grace period rather than ending the hold, because a wallet's charge
+ * goes out a few seconds after its own sheet closes. When the grace period is up and nothing
+ * was charged, the sheet is the payer's again, unless a charge nobody was holding for came in
+ * while they were away: that one can still go through, and anything started now would be a
+ * second payment, so the sheet ends unconfirmed.
  */
 export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Element {
   const { configuration: config, onComplete, onHandOver, onLeavingChange } = props;
@@ -126,22 +164,13 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
   const box = useRef<CardFieldsController>(null);
   const finished = useRef(false);
 
-  /** A failure kept while another payment was in flight, for once that one has ended. */
   const heldFailure = useRef<FieldsError | undefined>(undefined);
 
-  /** True while a tap on the wallet button is recent enough to mean the wallet opened. */
   const walletTouched = useRef(false);
   const touchWindow = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const walletRelease = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  /**
-   * Marks the sheet live while it is mounted, and finished once it is not.
-   *
-   * Set again on every setup, so StrictMode's double-invoke of this effect does not leave a
-   * live sheet that can no longer settle. Once the view is gone, a late answer, such as one
-   * that arrives after the provider was unmounted, changes no state and starts no timer.
-   */
   useEffect(() => {
     finished.current = false;
 
@@ -177,7 +206,6 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
     reportLeaving(onLeavingChange, state, config.strings);
   });
 
-  /** Ends the sheet once, with what it knows. */
   const settle = useCallback((result: CheckoutResult) => {
     if (finished.current) {
       return;
@@ -187,13 +215,6 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
     latest.current.onComplete(result);
   }, []);
 
-  /**
-   * Shows the payer the payment went through, then closes.
-   *
-   * A sheet that vanishes the instant the gateway answers leaves them wondering whether
-   * it did. The answer is already in hand, so nothing here can change it: it is recorded
-   * for the pause, so a payer who closes the sheet during it gets that answer back.
-   */
   const settleAfterSaying = useCallback(
     (result: CheckoutResult, pause: number) => {
       if (finished.current) {
@@ -210,12 +231,6 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
     [settle],
   );
 
-  /**
-   * Acts on a card-box failure kept while another payment was in flight.
-   *
-   * Only now that that payment has ended without paying: the box was not what the payer
-   * was paying with, and a handover offered mid-charge would free the sheet.
-   */
   const takeHeldFailure = useCallback(() => {
     const held = heldFailure.current;
 
@@ -279,11 +294,6 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
     [config.successPause, settle, settleAfterSaying, takeHeldFailure, words.unavailable],
   );
 
-  /**
-   * Notes that the payer tapped the wallet button, for a while.
-   *
-   * The tap and the app going away are read together: either alone says nothing.
-   */
   const onWalletTapped = useCallback(() => {
     walletTouched.current = true;
     clearTimeout(touchWindow.current);
@@ -345,21 +355,6 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
 
   const wallet = walletShown(state, Platform.OS, config.wallets ?? []);
 
-  /**
-   * Holds the sheet while the payer is in the wallet's own sheet, and for a while after.
-   *
-   * Any state but active counts as leaving, as it does for the browser checkout: Android
-   * pauses the app behind Google Pay, iOS makes it inactive behind Apple Pay. It counts as
-   * the wallet only on the screen that shows one, and only right after a touch on its
-   * button, so a payer who pulls down a notification or takes a call is held by nothing
-   * and can still cancel.
-   *
-   * Coming back starts the grace period rather than ending the hold, because a wallet's
-   * charge goes out a few seconds after its own sheet closes. When the grace period is up
-   * and nothing was charged, the sheet is the payer's again, unless a charge nobody was
-   * holding for came in while they were away: that one can still go through, and anything
-   * started now would be a second payment, so the sheet ends unconfirmed.
-   */
   useEffect(() => {
     const watch = AppState.addEventListener('change', (next) => {
       if (finished.current) {

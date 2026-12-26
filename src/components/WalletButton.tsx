@@ -112,6 +112,12 @@ const TAP_SLOP = 18;
  * payment: a surface that goes ends its page, because the web view outlives the view, and a
  * wallet charge it was still preparing would otherwise go out seconds later with nobody
  * holding for it. `touchFrom` is where a touch went down, until it is lifted or cancelled.
+ *
+ * The loaded flag is true once the page has finished loading, which an HTTP error is read
+ * against.
+ *
+ * A load the web view stopped is not a wallet that cannot be shown. Only the page's own status
+ * says the wallet cannot be shown.
  */
 export function WalletButton(props: WalletButtonProps): React.JSX.Element {
   const {
@@ -126,7 +132,6 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
   } = props;
   const surface = useRef<WalletSurfaceController>(null);
 
-  /** True once the page has finished loading, which an HTTP error is read against. */
   const loaded = useRef(false);
 
   const latest = useRef(props);
@@ -190,7 +195,6 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
     surface.current?.pageFinished();
   }, []);
 
-  /** A load the web view stopped is not a wallet that cannot be shown. */
   const handleError = useCallback((event: LoadErrorEvent) => {
     if (isInterruptedLoad(event.nativeEvent.code)) {
       return;
@@ -199,7 +203,6 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
     surface.current?.loadFailed();
   }, []);
 
-  /** Only the page's own status says the wallet cannot be shown. */
   const handleHttpError = useCallback(
     (event: HttpErrorEvent) => {
       const failedUrl = event.nativeEvent.url;

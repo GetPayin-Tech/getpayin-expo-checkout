@@ -101,6 +101,15 @@ export interface CardFieldsOptions {
  * scripted. The wallet lives on its own, unscripted surface for exactly that reason.
  */
 export class CardFieldsController {
+  /**
+   * Stores the options and the page port, and works out whether the page is served from the
+   * registered origin.
+   *
+   * A page the box refuses is reported on a later turn, not this one: this runs while the
+   * caller is still building the box, and a listener that reaches back for it would find half
+   * of one. Nothing can have reached the page by then either, so nothing is lost by letting
+   * the turn end.
+   */
   constructor(options: CardFieldsOptions, page: CardPagePort) {
     this.options = options;
     this.page = page;
@@ -108,11 +117,6 @@ export class CardFieldsController {
     this.refusesThePage = !sessionServesFrom(options.session, options.pageUrl);
 
     if (this.refusesThePage) {
-      /*
-       * On a later turn, not this one: this runs while the caller is still building the
-       * box, and a listener that reaches back for it would find half of one. Nothing can
-       * have reached the page by then either, so nothing is lost by letting the turn end.
-       */
       queueMicrotask(() => {
         this.reportWrongOrigin();
       });

@@ -446,6 +446,10 @@ export interface StartFieldsOptions {
  *
  * `pageKey` is a code the page puts on every message it sends back. The channel carries
  * messages from everything the page frames, and only the page itself was handed the key.
+ *
+ * The command's result answers whether the page had the card page's script to start, so a
+ * host that runs it for its result can tell the card page from any other page at the same
+ * address.
  */
 export function startFieldsCommand(options: StartFieldsOptions): string {
   const config = JSON.stringify({
@@ -462,10 +466,6 @@ export function startFieldsCommand(options: StartFieldsOptions): string {
     securityCodeLabel: options.securityCodeLabel ?? 'CVC',
   });
 
-  /*
-   * Answers whether the page had the card page's script to start, so a host that runs it
-   * for its result can tell the card page from any other page at the same address.
-   */
   return `!!(window.__paylinkHost && (window.__paylinkHost.start(${config}), true));`;
 }
 

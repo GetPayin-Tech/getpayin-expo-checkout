@@ -72,6 +72,9 @@ function withGrace(promise: Promise<CheckoutResult>): Promise<CheckoutResult | u
  *
  * This is the Android path until Google has approved the client's app: Google Pay runs in
  * a real browser without any approval, where in an app's own web view it does not.
+ *
+ * A watcher answers once, so one that has passed a link over is replaced rather than reused:
+ * this checkout is still waiting for its own link, and the next one may be it.
  */
 export async function runBrowserCheckout(request: CheckoutRequest): Promise<CheckoutResult> {
   const { checkoutUrl, options } = request;
@@ -85,10 +88,6 @@ export async function runBrowserCheckout(request: CheckoutRequest): Promise<Chec
   let watcher: DeepLinkWatcher | undefined;
   let passedOver = false;
 
-  /*
-   * A watcher answers once, so one that has passed a link over is replaced rather than
-   * reused: this checkout is still waiting for its own link, and the next one may be it.
-   */
   const onLink = (url: string): void => {
     if (!returnLinkAnswers(url, bound, state)) {
       passedOver = true;
