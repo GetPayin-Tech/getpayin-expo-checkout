@@ -69,6 +69,15 @@ describe('a saved card’s answer of cancelled', () => {
     });
   });
 
+  it('is outcome_unknown even when it carries payment_pending', () => {
+    expect(
+      verdictForSavedCard(sheet(), {
+        status: CheckoutStatus.Cancelled,
+        code: CheckoutResultCode.PaymentPending,
+      }),
+    ).toEqual({ act: 'settle', result: unconfirmedResult() });
+  });
+
   it('says it in the integrator’s words', () => {
     expect(
       verdictForSavedCard(
@@ -127,7 +136,8 @@ describe('a saved card’s claim of payment', () => {
 
 /**
  * A charge the bank has not answered may still go through. It is `not_paid` and held,
- * whatever status it came with, and no other card is offered.
+ * whether it came as `paid` or `not_paid`, and no other card is offered. A `cancelled` status
+ * with it is `outcome_unknown` instead, as every cancelled answer is.
  */
 describe('a saved card’s answer that carries payment_pending', () => {
   it.each([CheckoutStatus.NotPaid, CheckoutStatus.Paid])(
