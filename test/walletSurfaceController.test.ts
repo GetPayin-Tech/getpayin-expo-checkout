@@ -66,6 +66,21 @@ describe('the page marking its charge', () => {
     expect(onChargingAfterLeaving).toHaveBeenCalledTimes(1);
   });
 
+  /*
+   * The unversioned mark is for a surface still on the screen: once it has left, the
+   * charge is reported as one nobody was holding for, which already ends unconfirmed.
+   */
+  it('does not say the page stated no version once the surface has left', () => {
+    const onChargingUnversioned = vi.fn();
+    const { surface, onChargingAfterLeaving } = buildSurface({ onChargingUnversioned });
+
+    surface.stop();
+    surface.noticeUrl(`${PAGE}#paylink-charging`);
+
+    expect(onChargingAfterLeaving).toHaveBeenCalledTimes(1);
+    expect(onChargingUnversioned).not.toHaveBeenCalled();
+  });
+
   it('says nothing else once a charge is out', () => {
     const { surface, onUnavailable, onChallenge } = buildSurface();
 

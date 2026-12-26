@@ -9,7 +9,7 @@ import {
   verdictForResult,
 } from '../src/sheet/paymentSheetState';
 import type { PaymentSheetState, SheetFlags } from '../src/sheet/paymentSheetState';
-import { CheckoutResultCode } from '../src/types';
+import { CheckoutResultCode, CheckoutStatus } from '../src/types';
 
 const CARD = applyFieldsEvent(emptySnapshot(), {
   type: 'ready',
@@ -56,9 +56,40 @@ describe('the wallet’s page saying the bank has not answered', () => {
     });
   });
 
+  /*
+   * A page that stated no version reads a held payment as a decline, so a hold from it is
+   * not one the sheet can trust to be what it says.
+   */
+  it('is unconfirmed after a charge from a page that stated no version', () => {
+    expect(verdictForPending({ ...stateOf(tapped()), walletUnversioned: true })).toEqual({
+      act: 'settle',
+      result: unconfirmedResult(),
+    });
+  });
+
   it('is what any answer carrying that code is read as', () => {
     expect(verdictForPending(stateOf(tapped()))).toEqual(
       verdictForResult(stateOf(tapped()), pendingResult()),
     );
+  });
+});
+
+/** After a charge from a page that stated no version, only a paid answer is believed. */
+describe('an answer after a charge from a page that stated no version', () => {
+  const state = { ...stateOf(tapped()), walletUnversioned: true };
+
+  it('is unconfirmed when it is not paid and carries a code', () => {
+    expect(
+      verdictForResult(state, {
+        status: CheckoutStatus.NotPaid,
+        code: CheckoutResultCode.WrongReturnState,
+      }),
+    ).toEqual({ act: 'settle', result: unconfirmedResult() });
+  });
+
+  it('is left as it is when it is paid', () => {
+    const paid = { status: CheckoutStatus.Paid, invoiceId: '4512' };
+
+    expect(verdictForResult(state, paid)).toEqual({ act: 'settle', result: paid });
   });
 });
