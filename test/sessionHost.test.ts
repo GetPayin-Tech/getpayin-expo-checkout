@@ -186,8 +186,10 @@ describe('a close nobody can confirm', () => {
     host.holdUnconfirmed();
     host.dispose();
 
-    await expect(pending).resolves.toMatchObject({
+    await expect(pending).resolves.toEqual({
+      status: CheckoutStatus.NotPaid,
       code: CheckoutResultCode.OutcomeUnknown,
+      message: CLOSED_BY_UNMOUNT,
     });
   });
 });
@@ -205,7 +207,7 @@ describe('a provider that unmounts with a checkout open', () => {
     });
   });
 
-  /* The payer may have submitted on a page that loaded, so nobody can say nothing was charged. */
+  /** The payer may have submitted on a page that loaded, so nobody can say nothing was charged. */
   it('answers outcome_unknown with the unmount reason after the page loaded', async () => {
     const host = createSessionHost(() => {});
     const pending = host.present(REQUEST);

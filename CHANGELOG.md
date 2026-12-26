@@ -122,7 +122,8 @@ All notable changes to this package are documented here. The format follows
   opened after it. This affects 0.2.0 too.
 - A `GetPayInProvider` that unmounts while the hosted checkout is open, after its page has
   loaded, now answers `outcome_unknown` with the unmount reason instead of `cancelled`,
-  because the payer may already have submitted. Before the page has loaded it still answers
+  because the payer may already have submitted. A checkout that passed over a link answers
+  `outcome_unknown` with the unmount reason too, loaded or not. Otherwise it still answers
   `cancelled`. This affects 0.2.0 too.
 - `GetPayInPaymentSheet.show()` called while a saved card's charge is running is now
   refused with `GetPayInSessionBusyError`. Before, it replaced the open sheet, so the first

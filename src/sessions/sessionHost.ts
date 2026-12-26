@@ -39,8 +39,9 @@ export interface CheckoutSessionHost {
   /**
    * Settles anything still open, for a provider that is going away.
    *
-   * Before the page loaded nothing was charged, so the answer is a cancel. After it loaded
-   * the payer may already have submitted, so the answer is one nobody can confirm.
+   * After the page loaded the payer may already have submitted, and a checkout that passed
+   * over a link may still be paid, so either answers one nobody can confirm. Otherwise
+   * nothing was charged, so the answer is a cancel.
    */
   readonly dispose: () => void;
 
