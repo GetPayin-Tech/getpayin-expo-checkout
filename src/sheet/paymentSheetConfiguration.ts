@@ -76,18 +76,19 @@ export interface PaymentSheetConfiguration {
    * Charges a vaulted card. Your server's call.
    *
    * Answer with a `CheckoutResult` once the charge has an outcome. When the issuer wants to
-   * challenge the payer, GetPayIn answers your server with a `202`, your server gives you
-   * the address of its own challenge page, and you open it with `GetPayInCheckout.open`,
-   * passing the `return_state` your server made for that challenge as
-   * `expectedReturnState`, and return what that checkout settles with. Pass the `202`'s
-   * `invoice_id` as `expectedInvoiceId` as well only when your server has charged before
-   * it answers. Serve the challenge page over `https:`: the package accepts `http:` only
+   * challenge the payer, your server hands over the address of its own challenge page
+   * before any charge is made, and you open it with `GetPayInCheckout.open`, passing the
+   * `return_state` your server made for that challenge as `expectedReturnState`, and return
+   * what that checkout settles with. GetPayIn's `202` reaches the page when it sends the
+   * charge. Pass the `202`'s `invoice_id` as `expectedInvoiceId` as well only when your
+   * server has charged before it answers the app, and so already has it. Serve the challenge page over `https:`: the package accepts `http:` only
    * so local development works.
    *
-   * The sheet lends its place in the one-checkout-at-a-time guard to one checkout while
-   * this function runs. JavaScript cannot tell which call opened a checkout, so the first
-   * one opened from anywhere during that time takes the place. A checkout opened while the
-   * sheet is up and no charge is running is refused.
+   * While this function runs, the sheet lends its place in the one-checkout-at-a-time
+   * guard to one checkout at a time. JavaScript cannot tell which call opened a checkout,
+   * so the first one opened from anywhere takes the place, and another can take it once
+   * that one ends. A checkout opened while the sheet is up and no charge is running is
+   * refused.
    *
    * What you return is a claim of payment, held to the rule every other one is: a `paid`
    * naming an `invoiceStatus` other than `PAID` is not paid, and a `paid` without one is

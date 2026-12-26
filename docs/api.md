@@ -234,8 +234,8 @@ to challenge the payer, it opens the challenge page your server returns with
 `GetPayInCheckout.open`, passing the `return_state` your server made for that challenge as
 `expectedReturnState` (and the `202`'s `invoice_id` as `expectedInvoiceId` when your server
 has it), and returns what that checkout settles with. Serve the challenge page over
-`https:`. The sheet lends that one checkout its place in the
-one-checkout-at-a-time guard while `chargeSavedCard` runs. A `cancelled` from it, and a
+`https:`. While `chargeSavedCard` runs, the sheet lends its place in the
+one-checkout-at-a-time guard to one checkout at a time. A `cancelled` from it, and a
 rejection, end the sheet as `outcome_unknown`.
 
 See [Saved cards](hosted-fields.md#saved-cards) for the flow, and

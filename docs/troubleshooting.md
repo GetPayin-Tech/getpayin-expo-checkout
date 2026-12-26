@@ -102,7 +102,10 @@ Turn it back on before you ship. The fallback is what keeps a payer paying.
 
 The fields page you host is older than this package: it states no version, or a lower one
 than the package speaks, and the sheet refuses it before any charge rather than read a held
-payment as a decline. There is no `page_outdated` result code. The app sees
+payment as a decline. The one exception is a wallet page that marks its charge within the
+first 4 seconds after it loads, before it has stated a version: it is not refused, a paid
+answer from it is reported as paid, and any other answer ends the sheet as
+`outcome_unknown`. There is no `page_outdated` result code. The app sees
 `checkout_unavailable`, with `onHandover(error).failure === 'page_outdated'` when
 `fallBackToHostedCheckout` is on (nothing is handed over when it is off), or
 `outcome_unknown` when a wallet the payer opened or a charge had already gone out. A
@@ -128,10 +131,11 @@ tested the Android browser sheet will hit this the first time it runs on an iPho
 Another checkout is still open, almost always a double tap on Pay. Guard the button with
 `GetPayInCheckout.busy`, or catch and ignore it.
 
-The payment sheet counts as an open checkout. It lends its place to one checkout while
-your `chargeSavedCard` runs, meant for the issuer's challenge, opened with
-`GetPayInCheckout.open`. During that time the first checkout opened from anywhere takes
-the place. One opened while the sheet is up and no charge is running is refused with this
+The payment sheet counts as an open checkout. While your `chargeSavedCard` runs, it lends
+its place to one checkout at a time, meant for the issuer's challenge, opened with
+`GetPayInCheckout.open`. During that time a checkout opened from anywhere takes the place,
+the first one first, and another can take it once that one ends. One opened while the sheet
+is up and no charge is running, or while another is on the loan, is refused with this
 error.
 
 ## A real payment came back as `cancelled`

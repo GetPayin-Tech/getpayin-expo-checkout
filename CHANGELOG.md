@@ -27,7 +27,9 @@ All notable changes to this package are documented here. The format follows
   the wallet page writes `paylink-page-2` on its own address as soon as it has its token.
   A host that sees no version, or an older one, refuses the page before any charge, on the
   card form and on the wallet button, so a page copied from 0.2.0 is not trusted to read a
-  held payment as a decline. The app sees `checkout_unavailable`, with
+  held payment as a decline. The one exception is a wallet page that marks its charge in the
+  4 seconds the button waits for a version: it is not refused, a paid answer from it is
+  reported as paid, and any other answer ends the sheet as `outcome_unknown`. The app sees `checkout_unavailable`, with
   `onHandover(error).failure === 'page_outdated'` when the fallback is on and nothing
   handed over when it is off, or `outcome_unknown` when a wallet the payer opened or a
   charge already went out. A payment message without `pending` is refused the same way,
@@ -45,11 +47,12 @@ All notable changes to this package are documented here. The format follows
   wallet payment to be reported, and for a merchant whose card payments are paused to end
   the sheet as `card_acceptance_paused` instead of leaving the wallet button up. A paused
   answer after the page marked its charge is read too, since the refusal comes before any
-  charge is made. `WalletButtonProps` and `WalletSurfaceOptions` have two new optional
-  callbacks, `onOutdated` and `onPaused`. A custom screen built on them that leaves them out
-  does not hear about an outdated wallet page, so the page is not refused before a charge,
-  and does not hear about paused card payments, so the wallet button stays up for a charge
-  that is refused every time.
+  charge is made. `WalletButtonProps` and `WalletSurfaceOptions` have three new optional
+  callbacks, `onOutdated`, `onPaused` and `onChargingUnversioned`. A custom screen built on
+  them that leaves them out does not hear about an outdated wallet page, so the page is not
+  refused before a charge, does not hear about paused card payments, so the wallet button
+  stays up for a charge that is refused every time, and does not hear that a charge came
+  from a page that stated no version, so an old page's decline is read as retryable.
 
 ### Added
 
@@ -71,11 +74,11 @@ All notable changes to this package are documented here. The format follows
   `GetPayInCheckout.open`, passing the `return_state` your server made for that challenge
   as `expectedReturnState`, and return what it settles with. Pass the `202`'s `invoice_id`
   as `expectedInvoiceId` as well only when your server has charged before it answers the
-  app. The challenge page must be served over `https:`. The sheet lends its place in the
-  one-checkout-at-a-time guard to one checkout while `chargeSavedCard` runs, and the first
-  checkout opened from anywhere during that time takes it, because JavaScript cannot tell
-  which call opened it. A checkout opened while the sheet is up and no charge is running is
-  refused. A `cancelled` result from a saved
+  app. The challenge page must be served over `https:`. While `chargeSavedCard` runs, the
+  sheet lends its place in the one-checkout-at-a-time guard to one checkout at a time: a
+  checkout opened from anywhere takes it, because JavaScript cannot tell which call opened
+  it, and another can take it once that one ends. A checkout opened while the sheet is up
+  and no charge is running is refused. A `cancelled` result from a saved
   card ends the sheet as `outcome_unknown`, because the payer may have answered the issuer
   before closing. A `paid` result naming an `invoiceStatus` other than `PAID` is reported
   as `not_paid`, and any result carrying `payment_pending` is reported as `not_paid`.

@@ -288,7 +288,7 @@ the link.) So saved cards work like this:
 7. When the issuer wants to challenge the payer, your server gets back what the challenge
    needs. Open it with `GetPayInCheckout.open` inside `chargeSavedCard` and return what it
    settles with: the sheet holds the one-checkout-at-a-time guard, and lends its place to
-   that one checkout. The challenge answers on a return link, and your server has to tie
+   one checkout at a time while `chargeSavedCard` runs. The challenge answers on a return link, and your server has to tie
    that link to this charge. Make a fresh `return_state` for each challenge (1 to 128
    letters, digits, `-` and `_`), hand it to the app with the challenge URL, and put it as
    `state` on every return link the challenge page sends at the end: success, decline and
@@ -393,11 +393,13 @@ server may have charged the card and then lost the answer, and "try another card
 one payment becomes two. The sheet settles with `outcome_unknown` instead, and your server
 reads the invoice.
 
-**The sheet's place is lent to one checkout, and only while `chargeSavedCard` runs.**
-JavaScript cannot tell which call opened a checkout, so during that time the first
-checkout opened from anywhere takes the place. Open nothing else while a saved card is
-being charged. A second checkout is refused with `GetPayInSessionBusyError`, as is any
-checkout opened while the sheet is up and no charge is running.
+**The sheet's place is lent to one checkout at a time, and only while `chargeSavedCard`
+runs.** JavaScript cannot tell which call opened a checkout, so during that time a checkout
+opened from anywhere takes the place, the first one first. A checkout opened while another
+is running on the loan is refused with `GetPayInSessionBusyError`, and once that one ends
+the next can take the place again, until `chargeSavedCard` returns. Open nothing else
+while a saved card is being charged. A checkout opened while the sheet is up and no charge
+is running is refused too.
 
 ## Asking for a billing address
 
@@ -488,7 +490,7 @@ keeps your app taking payments through the hosted checkout.
 | What to try                                    | What you should see                            |
 | ---------------------------------------------- | ---------------------------------------------- |
 | Pay with a test card                           | The sheet prices the payment, then confirms it |
-| Close the sheet mid-payment                    | `cancelled`, nothing charged                   |
+| Close the sheet mid-payment                    | `outcome_unknown`, or the answer if in hand    |
 | Serve the page from an unregistered origin     | The payer goes to the hosted checkout          |
 | Turn `fallBackToHostedCheckout` off and repeat | A `not_paid` with a `code`                     |
 
