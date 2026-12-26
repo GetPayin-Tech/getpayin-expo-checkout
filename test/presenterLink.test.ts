@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { CLOSED_BY_UNMOUNT, createSessionHost } from '../src/sessions/sessionHost';
 import { createMountLink, createPresenterLink } from '../src/sheet/presenterLink';
 import { createSheetSlot } from '../src/sheet/sheetSlot';
 import { CheckoutStatus } from '../src/types';
@@ -134,5 +135,54 @@ describe('the hosted checkout mount', () => {
     await Promise.resolve();
 
     expect(dispose).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Wired to a real session host, as the provider does: the checkout is answered once, a
+   * microtask after the cleanup, and not at all when the setup comes back first.
+   */
+  describe('wired to a session host', () => {
+    const REQUEST = {
+      checkoutUrl: 'https://pay.getpayin.com/checkout/abc',
+      options: { returnUrl: 'myapp://payment-return' },
+    };
+
+    it('gives the open checkout its unmount answer once, after the microtask', async () => {
+      const host = createSessionHost(vi.fn());
+      const link = createMountLink({ register: vi.fn(), unregister: vi.fn() }, host.dispose);
+      const settled = vi.fn();
+
+      const cleanup = link(host.present);
+      void host.present(REQUEST).then(settled);
+
+      cleanup();
+
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(settled).toHaveBeenCalledExactlyOnceWith({
+        status: CheckoutStatus.Cancelled,
+        message: CLOSED_BY_UNMOUNT,
+      });
+      expect(host.current()).toBeUndefined();
+    });
+
+    it('leaves the open checkout alone when the setup comes back before the microtask', async () => {
+      const host = createSessionHost(vi.fn());
+      const link = createMountLink({ register: vi.fn(), unregister: vi.fn() }, host.dispose);
+      const settled = vi.fn();
+
+      const cleanup = link(host.present);
+      void host.present(REQUEST).then(settled);
+
+      cleanup();
+      link(host.present);
+
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(settled).not.toHaveBeenCalled();
+      expect(host.current()).toBe(REQUEST);
+    });
   });
 });

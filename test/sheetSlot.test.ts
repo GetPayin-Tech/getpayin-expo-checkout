@@ -184,4 +184,27 @@ describe('a late answer from an earlier sheet', () => {
 
     expect(second).toHaveBeenCalledExactlyOnceWith(PAID);
   });
+
+  /**
+   * The late close carries the first sheet's key, so it must not clear what leaving the
+   * second sheet means: a later abandon still has to give that sheet's own answer.
+   */
+  it('leaves what leaving the newer sheet means intact', () => {
+    const second = vi.fn();
+    const unknown: CheckoutResult = {
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.OutcomeUnknown,
+    };
+    const slot = createSheetSlot();
+    const firstKey = slot.open(vi.fn());
+
+    slot.abandon();
+    slot.open(second);
+    slot.watchLeaving(() => unknown);
+
+    slot.close(PAID, firstKey);
+    slot.abandon();
+
+    expect(second).toHaveBeenCalledExactlyOnceWith(unknown);
+  });
 });
