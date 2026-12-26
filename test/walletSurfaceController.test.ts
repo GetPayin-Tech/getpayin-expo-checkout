@@ -40,6 +40,11 @@ function buildSurface(overrides: Partial<WalletSurfaceOptions> = {}) {
   return { surface, onComplete, onCharging, onChargingAfterLeaving, onUnavailable, onChallenge };
 }
 
+/**
+ * The page marking its charge. The unversioned mark is for a surface still on the screen:
+ * once it has left, the charge is reported as one nobody was holding for, which already
+ * ends unconfirmed.
+ */
 describe('the page marking its charge', () => {
   /*
    * The charge runs for seconds after the wallet's own sheet closes, and a host that
@@ -66,10 +71,6 @@ describe('the page marking its charge', () => {
     expect(onChargingAfterLeaving).toHaveBeenCalledTimes(1);
   });
 
-  /*
-   * The unversioned mark is for a surface still on the screen: once it has left, the
-   * charge is reported as one nobody was holding for, which already ends unconfirmed.
-   */
   it('does not say the page stated no version once the surface has left', () => {
     const onChargingUnversioned = vi.fn();
     const { surface, onChargingAfterLeaving } = buildSurface({ onChargingUnversioned });

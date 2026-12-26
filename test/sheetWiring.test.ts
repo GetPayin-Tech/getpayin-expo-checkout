@@ -35,7 +35,9 @@ function stateOf(flags: SheetFlags): PaymentSheetState {
 
 /**
  * The bank not answering the wallet's charge ends the sheet as held. It is the sheet's own
- * word, whatever the page said, and never a decline the payer can retry.
+ * word, whatever the page said, and never a decline the payer can retry. A page that stated
+ * no version reads a held payment as a decline, so a hold from it is not one the sheet can
+ * trust to be what it says.
  */
 describe('the wallet’s page saying the bank has not answered', () => {
   it('settles the sheet as held, with the sheet’s own words', () => {
@@ -59,10 +61,6 @@ describe('the wallet’s page saying the bank has not answered', () => {
     });
   });
 
-  /*
-   * A page that stated no version reads a held payment as a decline, so a hold from it is
-   * not one the sheet can trust to be what it says.
-   */
   it('is unconfirmed after a charge from a page that stated no version', () => {
     expect(verdictForPending({ ...stateOf(tapped()), walletUnversioned: true })).toEqual({
       act: 'settle',

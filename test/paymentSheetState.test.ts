@@ -145,6 +145,11 @@ describe('whether the card can be charged', () => {
   });
 });
 
+/**
+ * What leaving means for the sheet. The charge that produced a paid answer is still marked
+ * in flight while the sheet tells the payer the payment went through, so a close in that
+ * pause must return the answer, not unconfirmed, and never cancelled.
+ */
 describe('what leaving means', () => {
   it('is cancelled when nothing was ever in flight', () => {
     expect(resultOfLeaving(sheet())).toMatchObject({ status: CheckoutStatus.Cancelled });
@@ -168,11 +173,6 @@ describe('what leaving means', () => {
     expect(resultOfLeaving(sheet({ answer: paid, walletOpen: true }))).toBe(paid);
   });
 
-  /*
-   * The charge that produced a paid answer is still marked in flight while the sheet tells
-   * the payer the payment went through, so a close in that pause must return the answer,
-   * not unconfirmed, and never cancelled.
-   */
   it.each([
     ['a card charge', { card: { ...filledCard(), chargeStarted: true } }],
     ['a wallet charge', { walletCharging: true, walletOpen: true }],

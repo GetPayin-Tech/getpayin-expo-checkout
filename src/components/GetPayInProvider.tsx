@@ -53,6 +53,17 @@ const SHEET_EDGES = ['bottom'] as const;
  * full-screen modal with the app's own top bar, which is what keeps the browser's own bar
  * off the payer's screen, and it is what {@link GetPayInCheckout.open} needs in order to
  * present anything.
+ *
+ * A checkout that cannot load would otherwise be a blank modal, and with `headerShown` off
+ * there is no way out of it on iOS, where a modal has no hardware back button. The session
+ * would never settle: the `open()` promise would stay pending and the guard would report
+ * busy for the rest of the process, so every later checkout would be refused. The failure
+ * therefore always carries its own way out.
+ *
+ * The payment sheet is its own modal, over whatever the app is showing, so a payment can be
+ * taken without leaving the screen the payer was on. It cannot be dismissed by a drag or by
+ * Back: a charge the gateway already has must not be swiped away, and the sheet's own Close
+ * says what leaving means.
  */
 export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX.Element {
   const [request, setRequest] = useState<CheckoutRequest | undefined>(undefined);
@@ -157,13 +168,6 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
     [host],
   );
 
-  /*
-   * A checkout that cannot load would otherwise be a blank modal, and with `headerShown`
-   * off there is no way out of it on iOS, where a modal has no hardware back button. The
-   * session would never settle: the `open()` promise would stay pending and the guard
-   * would report busy for the rest of the process, so every later checkout would be
-   * refused. The failure therefore always carries its own way out.
-   */
   const failed = loadError !== undefined;
   const headerShown = request?.options.headerShown !== false || failed;
   const closeLabel = fallbackText(request?.options.closeLabel, DEFAULT_CLOSE_LABEL);
@@ -229,12 +233,6 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
         </SafeAreaProvider>
       </Modal>
 
-      {/*
-       * The sheet is its own modal, over whatever the app is showing, so a payment can be
-       * taken without leaving the screen the payer was on. It cannot be dismissed by a
-       * drag or by Back: a charge the gateway already has must not be swiped away, and
-       * the sheet's own Close says what leaving means.
-       */}
       <Modal
         visible={sheet !== undefined}
         animationType="slide"
