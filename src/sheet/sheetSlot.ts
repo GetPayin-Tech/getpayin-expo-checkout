@@ -1,3 +1,4 @@
+import { GetPayInSessionBusyError } from '../errors';
 import { CLOSED_BY_UNMOUNT } from '../sessions/sessionHost';
 import { CheckoutStatus } from '../types';
 import type { CheckoutResult } from '../types';
@@ -15,7 +16,13 @@ import { emptySheetState, resultOfLeaving } from './paymentSheetState';
  * because the payer did not close anything.
  */
 export interface SheetSlot {
-  /** Notes that a sheet is open, and what to call to answer its caller. */
+  /**
+   * Notes that a sheet is open, and what to call to answer its caller.
+   *
+   * @throws {GetPayInSessionBusyError} when a sheet is already open. The open sheet is left
+   *   as it was: a second one would take its place and the first caller would never be
+   *   answered, which a saved card's charge can cause by opening a sheet while it runs.
+   */
   readonly open: (answer: (result: CheckoutResult) => void) => void;
 
   /** Replaces what leaving the open sheet means right now. */
@@ -43,6 +50,10 @@ export function createSheetSlot(): SheetSlot {
 
   return {
     open: (next) => {
+      if (answer !== undefined) {
+        throw new GetPayInSessionBusyError();
+      }
+
       answer = next;
       leave = undefined;
     },

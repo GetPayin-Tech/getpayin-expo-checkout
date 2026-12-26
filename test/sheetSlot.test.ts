@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { GetPayInSessionBusyError } from '../src/errors';
 import { checkoutGuard } from '../src/core/sessionGuard';
 import { createDeferred } from '../src/core/deferred';
 import { CLOSED_BY_UNMOUNT } from '../src/sessions/sessionHost';
@@ -95,6 +96,58 @@ describe('a provider that goes away with the sheet open', () => {
     expect(checkoutGuard.busy).toBe(true);
 
     slot.abandon();
+
+    await expect(shown).resolves.toBe(PAID);
+    expect(checkoutGuard.busy).toBe(false);
+  });
+});
+
+describe('a second sheet while one is open', () => {
+  it('is refused without touching the first', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const slot = createSheetSlot();
+
+    slot.open(first);
+    slot.watchLeaving(() => PAID);
+
+    expect(() => slot.open(second)).toThrow(GetPayInSessionBusyError);
+
+    slot.close(PAID);
+
+    expect(first).toHaveBeenCalledExactlyOnceWith(PAID);
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it('can open again once the first has been answered', () => {
+    const slot = createSheetSlot();
+
+    slot.open(vi.fn());
+    slot.close(PAID);
+
+    expect(() => slot.open(vi.fn())).not.toThrow();
+  });
+
+  it('keeps the guard busy for the first while a lent second is refused', async () => {
+    const slot = createSheetSlot();
+    const first = createDeferred<CheckoutResult>();
+    const shown = checkoutGuard.run(() => first.promise);
+
+    slot.open(first.resolve);
+
+    await expect(
+      checkoutGuard.lend(() =>
+        checkoutGuard.run(async () => {
+          slot.open(vi.fn());
+
+          return PAID;
+        }),
+      ),
+    ).rejects.toBeInstanceOf(GetPayInSessionBusyError);
+
+    expect(checkoutGuard.busy).toBe(true);
+
+    slot.close(PAID);
 
     await expect(shown).resolves.toBe(PAID);
     expect(checkoutGuard.busy).toBe(false);
