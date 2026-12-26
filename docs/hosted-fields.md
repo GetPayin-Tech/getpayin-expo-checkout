@@ -288,7 +288,7 @@ the link.) So saved cards work like this:
 7. When the issuer wants to challenge the payer, your server gets back what the challenge
    needs. Open it with `GetPayInCheckout.open` inside `chargeSavedCard` and return what it
    settles with: the sheet holds the one-checkout-at-a-time guard, and lends its place to
-   one checkout at a time while `chargeSavedCard` runs. The challenge answers on a return link, and your server has to tie
+   that one checkout. The challenge answers on a return link, and your server has to tie
    that link to this charge. Make a fresh `return_state` for each challenge (1 to 128
    letters, digits, `-` and `_`), hand it to the app with the challenge URL, and put it as
    `state` on every return link the challenge page sends at the end: success, decline and
@@ -304,9 +304,7 @@ the link.) So saved cards work like this:
 9. A charge your server holds because the bank has not answered is returned as `not_paid`
    with `CheckoutResultCode.PaymentPending`. The sheet ends on it in its own words and
    offers no other card: that charge may still go through. Any answer carrying
-   `payment_pending` is reported as `not_paid`, whatever status it came with. The one
-   exception is `cancelled`: with `payment_pending` it is reported as
-   `CheckoutResultCode.OutcomeUnknown`.
+   `payment_pending` is reported as `not_paid`, whatever status it came with.
 
 ```tsx
 await GetPayInPaymentSheet.show({
