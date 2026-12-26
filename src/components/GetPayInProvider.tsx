@@ -78,6 +78,7 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
   /** The payment sheet this provider is showing, and what it answers to. */
   const [sheet, setSheet] = useState<
     | {
+        readonly key: number;
         readonly configuration: PaymentSheetConfiguration;
         readonly answer: (result: CheckoutResult) => void;
       }
@@ -94,8 +95,9 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
     async (configuration: PaymentSheetConfiguration): Promise<CheckoutResult> => {
       const pending = createDeferred<CheckoutResult>();
 
-      slot.current.open(pending.resolve);
-      setSheet({ configuration, answer: pending.resolve });
+      const key = slot.current.open(pending.resolve);
+
+      setSheet({ key, configuration, answer: pending.resolve });
 
       return pending.promise;
     },
@@ -235,6 +237,7 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
             <SafeAreaView edges={SHEET_EDGES} style={styles.sheetHolder}>
               {sheet === undefined ? null : (
                 <PaymentSheetView
+                  key={sheet.key}
                   configuration={sheet.configuration}
                   onComplete={closeSheet}
                   onLeavingChange={watchLeaving}

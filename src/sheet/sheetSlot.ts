@@ -19,11 +19,15 @@ export interface SheetSlot {
   /**
    * Notes that a sheet is open, and what to call to answer its caller.
    *
+   * Returns a number no earlier sheet had, for a view to be keyed by: two sheets shown one
+   * after the other in the same render would otherwise reuse the first one's view, state
+   * and all.
+   *
    * @throws {GetPayInSessionBusyError} when a sheet is already open. The open sheet is left
    *   as it was: a second one would take its place and the first caller would never be
    *   answered, which a saved card's charge can cause by opening a sheet while it runs.
    */
-  readonly open: (answer: (result: CheckoutResult) => void) => void;
+  readonly open: (answer: (result: CheckoutResult) => void) => number;
 
   /** Replaces what leaving the open sheet means right now. */
   readonly watchLeaving: (leave: () => CheckoutResult) => void;
@@ -39,6 +43,7 @@ export interface SheetSlot {
 export function createSheetSlot(): SheetSlot {
   let answer: ((result: CheckoutResult) => void) | undefined;
   let leave: (() => CheckoutResult) | undefined;
+  let opened = 0;
 
   const close = (result: CheckoutResult): void => {
     const answering = answer;
@@ -56,6 +61,9 @@ export function createSheetSlot(): SheetSlot {
 
       answer = next;
       leave = undefined;
+      opened += 1;
+
+      return opened;
     },
     watchLeaving: (next) => {
       leave = next;

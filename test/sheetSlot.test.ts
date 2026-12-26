@@ -119,6 +119,17 @@ describe('a second sheet while one is open', () => {
     expect(second).not.toHaveBeenCalled();
   });
 
+  it('gives each sheet its own key', () => {
+    const slot = createSheetSlot();
+    const first = slot.open(vi.fn());
+
+    slot.close(PAID);
+
+    const second = slot.open(vi.fn());
+
+    expect(second).not.toBe(first);
+  });
+
   it('can open again once the first has been answered', () => {
     const slot = createSheetSlot();
 
