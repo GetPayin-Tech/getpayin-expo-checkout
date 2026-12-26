@@ -82,7 +82,13 @@ export class SessionGuard {
     }
   }
 
-  /** Runs a checkout started while the guard is held, if the holder lent it the place. */
+  /**
+   * Runs a checkout started while the guard is held, if the holder lent it the place.
+   *
+   * Refused while another loan's checkout is still open: a checkout can outlive the work it
+   * was lent to, and a second loan taking the place over it would free the guard when it
+   * ended, with the first still on screen. Only the loan that set `lentRun` clears it.
+   */
   private async runLent<T>(work: () => Promise<T>): Promise<T> {
     const loan = this.loan;
 
@@ -91,7 +97,8 @@ export class SessionGuard {
       loan.holder === undefined ||
       loan.holder !== this.holder ||
       loan.taken ||
-      loan.ended
+      loan.ended ||
+      this.lentRun !== undefined
     ) {
       throw new GetPayInSessionBusyError();
     }
@@ -103,7 +110,10 @@ export class SessionGuard {
       return await work();
     } finally {
       loan.taken = false;
-      this.lentRun = undefined;
+
+      if (this.lentRun === loan) {
+        this.lentRun = undefined;
+      }
     }
   }
 }

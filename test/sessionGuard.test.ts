@@ -186,6 +186,28 @@ describe('SessionGuard.lend', () => {
     await expect(guard.run(async () => 'after')).resolves.toBe('after');
   });
 
+  it('refuses a second loan while the first one’s checkout is still open', async () => {
+    const { guard, release, sheet } = held();
+    let finish = (): void => {};
+    let first: Promise<string> = Promise.resolve('');
+
+    await guard.lend(async () => {
+      first = guard.run(() => new Promise<string>((resolve) => (finish = () => resolve('first'))));
+    });
+
+    await expect(guard.lend(() => guard.run(async () => 'second'))).rejects.toBeInstanceOf(
+      GetPayInSessionBusyError,
+    );
+
+    release();
+    await sheet;
+    expect(guard.busy).toBe(true);
+
+    finish();
+    await expect(first).resolves.toBe('first');
+    expect(guard.busy).toBe(false);
+  });
+
   it('treats a checkout started after the sheet ended as an ordinary one', async () => {
     const { guard, release, sheet } = held();
     let answer = (): void => {};
