@@ -68,10 +68,14 @@ All notable changes to this package are documented here. The format follows
   server verifies the link and acts only on the values that returns.
 - A saved card's charge can be challenged by the issuer. `chargeSavedCard` still returns a
   `CheckoutResult`: when the issuer asks, open the challenge page of your server with
-  `GetPayInCheckout.open`, passing the `202`'s `invoice_id` as `expectedInvoiceId`, and
-  return what it settles with. The sheet lends that one checkout its place in the
-  one-checkout-at-a-time guard while `chargeSavedCard` runs; a
-  checkout opened at any other time is still refused. A `cancelled` result from a saved
+  `GetPayInCheckout.open`, passing the `return_state` your server made for that challenge
+  as `expectedReturnState`, and return what it settles with. Pass the `202`'s `invoice_id`
+  as `expectedInvoiceId` as well only when your server has charged before it answers the
+  app. The challenge page must be served over `https:`. The sheet lends its place in the
+  one-checkout-at-a-time guard to one checkout while `chargeSavedCard` runs, and the first
+  checkout opened from anywhere during that time takes it, because JavaScript cannot tell
+  which call opened it. A checkout opened while the sheet is up and no charge is running is
+  refused. A `cancelled` result from a saved
   card ends the sheet as `outcome_unknown`, because the payer may have answered the issuer
   before closing. A `paid` result naming an `invoiceStatus` other than `PAID` is reported
   as `not_paid`, and any result carrying `payment_pending` is reported as `not_paid`.

@@ -78,9 +78,16 @@ export interface PaymentSheetConfiguration {
    * Answer with a `CheckoutResult` once the charge has an outcome. When the issuer wants to
    * challenge the payer, GetPayIn answers your server with a `202`, your server gives you
    * the address of its own challenge page, and you open it with `GetPayInCheckout.open`,
-   * passing the `202`'s `invoice_id` as `expectedInvoiceId`, and return what that checkout
-   * settles with. The sheet lends that one checkout its place in the one-checkout-at-a-time
-   * guard while this function runs; a checkout opened any other time is still refused.
+   * passing the `return_state` your server made for that challenge as
+   * `expectedReturnState`, and return what that checkout settles with. Pass the `202`'s
+   * `invoice_id` as `expectedInvoiceId` as well only when your server has charged before
+   * it answers. Serve the challenge page over `https:`: the package accepts `http:` only
+   * so local development works.
+   *
+   * The sheet lends its place in the one-checkout-at-a-time guard to one checkout while
+   * this function runs. JavaScript cannot tell which call opened a checkout, so the first
+   * one opened from anywhere during that time takes the place. A checkout opened while the
+   * sheet is up and no charge is running is refused.
    *
    * What you return is a claim of payment, held to the rule every other one is: a `paid`
    * naming an `invoiceStatus` other than `PAID` is not paid, and a `paid` without one is

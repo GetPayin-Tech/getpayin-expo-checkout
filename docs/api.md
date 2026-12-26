@@ -231,8 +231,10 @@ reason to ask for payment again before the invoice has been checked on your serv
 `PaymentSheetConfiguration` takes the same `expectedInvoiceId` and `expectedReturnState`.
 `chargeSavedCard` is `(card: SavedCard) => Promise<CheckoutResult>`. When the issuer wants
 to challenge the payer, it opens the challenge page your server returns with
-`GetPayInCheckout.open`, passing the `202`'s `invoice_id` as `expectedInvoiceId`, and
-returns what that checkout settles with. The sheet lends that one checkout its place in the
+`GetPayInCheckout.open`, passing the `return_state` your server made for that challenge as
+`expectedReturnState` (and the `202`'s `invoice_id` as `expectedInvoiceId` when your server
+has it), and returns what that checkout settles with. Serve the challenge page over
+`https:`. The sheet lends that one checkout its place in the
 one-checkout-at-a-time guard while `chargeSavedCard` runs. A `cancelled` from it, and a
 rejection, end the sheet as `outcome_unknown`.
 

@@ -323,15 +323,15 @@ await GetPayInPaymentSheet.show({
 
     return GetPayInCheckout.open(charge.challengeUrl, {
       returnUrl,
-      expectedInvoiceId: charge.invoiceId,
+      expectedReturnState: charge.returnState,
     });
   },
 });
 ```
 
-`charge.result` and `charge.challengeUrl` are what your own server answers with: it maps
-GetPayIn's answer into a `CheckoutResult` as steps 5 to 9 say, or hands the app the address
-of its challenge page. A result whose `status` is not `paid`, `not_paid` or `cancelled`,
+`charge.result`, `charge.challengeUrl` and `charge.returnState` are what your own server
+answers with: it maps GetPayIn's answer into a `CheckoutResult` as steps 5 to 9 say, or
+hands the app the address of its challenge page and the `return_state` it made for it. A result whose `status` is not `paid`, `not_paid` or `cancelled`,
 such as your server's own body forwarded as it stands, is not read, and the sheet settles
 with `outcome_unknown`.
 
@@ -345,7 +345,7 @@ charge that asks the issuer, your server does this:
 1. It calls `tokens/authentication/setup` with the `card_token` and a `reference`. The
    answer holds a device data collection URL, an access token and a reference id.
 2. It answers the app with the address of a page of its own, for example `/3ds/<reference>`,
-   on an `https:` address. That page posts the access token, in a form field named `JWT`,
+   on an `https:` address, and with a fresh `return_state` for this challenge. That page posts the access token, in a form field named `JWT`,
    into a hidden frame on the device data collection URL, so the issuer can profile the
    device. The access token is in that page's form, never in the address.
 3. When the profiling is done, or a short wait is up, the page asks your server to send
@@ -368,8 +368,9 @@ charge that asks the issuer, your server does this:
 
 A server that sends the charge only after the page has profiled the device does not have
 the `202`'s `invoice_id` when it answers the app, so the app has none to pass as
-`expectedInvoiceId` and the checkout is not bound to an invoice. Your server confirms the
-charge either way, and the return link below still carries the invoice.
+`expectedInvoiceId`. The `return_state` binds the checkout instead: it exists before the
+charge, and the return link below carries it. Your server confirms the charge either way,
+and the link still carries the invoice.
 
 The return link is your sheet's `returnUrl` with these query fields:
 
@@ -378,11 +379,12 @@ The return link is your sheet's `returnUrl` with these query fields:
 | `success`        | `1` when the charge is paid, `0` when it is not. Leave it out if you do not know. |
 | `invoice_id`     | The invoice the charge made, the same as the `202`'s.                             |
 | `invoice_status` | Optional. `PAID` when the charge is paid.                                         |
-| `state`          | Only when you opened the checkout with an `expectedReturnState`.                  |
+| `state`          | The `return_state` you gave the app. Send it on every link, whatever the outcome. |
 
-For example `myapp://payment-return?success=1&invoice_id=4512&invoice_status=PAID`. When
-the outcome is not known, for example because `tokens/authentication/complete` timed out,
-send no `success`. The checkout then ends with `unreadable_return_link`, which the sheet
+For example
+`myapp://payment-return?success=1&invoice_id=4512&invoice_status=PAID&state=7f3a9c1e2b4d5a60`.
+When the outcome is not known, for example because `tokens/authentication/complete` timed
+out, send no `success`, and still send the `state`. The checkout then ends with `unreadable_return_link`, which the sheet
 does not offer a retry for, and your server reads the invoice.
 
 A payer who closes the challenge during the check may already have answered the issuer, so
