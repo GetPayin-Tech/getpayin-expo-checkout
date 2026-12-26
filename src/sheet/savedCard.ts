@@ -1,5 +1,3 @@
-import type { CheckoutResult } from '../types';
-
 /** The card networks the sheet draws a logo for. */
 export const CardBrand = {
   Visa: 'visa',
@@ -83,60 +81,6 @@ export interface SavedCard {
 
   /** Text shown instead of the brand name, for a card the payer named themselves. */
   readonly label?: string;
-}
-
-/**
- * What `chargeSavedCard` answers when the issuer wants to challenge the payer before it will
- * charge the card.
- *
- * Your server gets this from GetPayIn as a `202` with `requires_authentication`. Nothing has
- * been charged yet, and the sheet cannot finish it alone: it shows the page and your server
- * completes the authentication afterwards with `tokens/authentication/complete`.
- *
- * `stepUpUrl` is a page of **your** server that puts the issuer's form in front of the payer.
- * The issuer only renders its form for a POST that carries the access token GetPayIn answered
- * with, in a form field named `JWT`, so the page is a form that holds the token and submits
- * itself to GetPayIn's `step_up_url`. The token does reach the device's web view that way,
- * inside that page. What it must never reach is the app's JavaScript or the answer
- * `chargeSavedCard` returns, and it must never be put in `stepUpUrl`, where it would sit in
- * the address, the web view's history and your logs.
- *
- * Your server then completes the authentication with `tokens/authentication/complete`, which
- * answers with JSON, and builds the return link itself: the sheet's `returnUrl` with
- * `success=1` or `success=0`, `invoice_id`, optionally `invoice_status=PAID`, and `state`.
- * The page the payer ends on navigates to that link.
- */
-export interface SavedCardAuthentication {
-  /** Marks this answer as a request for the issuer's check, rather than a result. */
-  readonly requiresAuthentication: true;
-
-  /** The page of your server that shows the issuer's check. An `https:` address. */
-  readonly stepUpUrl: string;
-
-  /**
-   * The invoice the charge made, as `202` reported it.
-   *
-   * The challenge answers on a return link, and this is what ties the link to this charge:
-   * a link naming another invoice, or none, is passed over and the sheet goes on waiting.
-   */
-  readonly invoiceId: string | number;
-
-  /**
-   * The `state` your server puts on the return link it builds after
-   * `tokens/authentication/complete`, which answers with JSON and so carries none of its own.
-   *
-   * It is a value your server chooses: `tokens/charge` takes no `return_state`. Use a fresh
-   * one for each charge, and the sheet takes only a link that carries it.
-   */
-  readonly returnState?: string;
-}
-
-/** What `chargeSavedCard` may answer: a result, or a request to show the issuer's check. */
-export type SavedCardAnswer = CheckoutResult | SavedCardAuthentication;
-
-/** True when `answer` asks the sheet to show the issuer's check instead of settling. */
-export function needsAuthentication(answer: SavedCardAnswer): answer is SavedCardAuthentication {
-  return 'requiresAuthentication' in answer && answer.requiresAuthentication === true;
 }
 
 /** True when the card can no longer be charged, so the sheet can grey it out. */

@@ -1,7 +1,8 @@
+import type { CheckoutResult } from '../types';
 import type { BillingCountry } from './billingCountries';
 import type { PayLinkFieldsSession } from './fieldsSession';
 import type { FieldsError } from './fieldsProtocol';
-import type { PaymentWalletName, SavedCard, SavedCardAnswer } from './savedCard';
+import type { PaymentWalletName, SavedCard } from './savedCard';
 import type { PaymentSheetStrings } from './sheetStrings';
 import type { PaymentSheetStyle } from './sheetStyle';
 
@@ -75,19 +76,29 @@ export interface PaymentSheetConfiguration {
    * Charges a vaulted card. Your server's call.
    *
    * Answer with a `CheckoutResult` once the charge has an outcome. When the issuer wants to
-   * challenge the payer, GetPayIn answers your server with a `202`, and you answer with a
-   * `SavedCardAuthentication` instead: the sheet shows the page it names in its own web
-   * view, and ends with the result the page's return link carries. Your server completes the
-   * authentication with `tokens/authentication/complete` before it sends the payer on.
+   * challenge the payer, GetPayIn answers your server with a `202`, your server gives you
+   * the address of its own challenge page, and you open it with `GetPayInCheckout.open`,
+   * passing the `202`'s `invoice_id` as `expectedInvoiceId`, and return what that checkout
+   * settles with. The sheet lends that one checkout its place in the one-checkout-at-a-time
+   * guard while this function runs; a checkout opened any other time is still refused.
    *
-   * A payment your own server holds, because it may still go through, is
-   * `{ status: 'not_paid', code: 'payment_pending' }`: the sheet does not offer another card.
+   * What you return is a claim of payment, held to the rule every other one is: a `paid`
+   * naming an `invoiceStatus` other than `PAID` is not paid, and a `paid` without one is
+   * taken as it stands. Past that rule the sheet takes the result as your server reports
+   * it: your server confirms the charge. It is not held to the sheet's `expectedInvoiceId`,
+   * because a charge on a token makes an invoice of its own.
    *
-   * A rejection is never offered to the payer as a decline: your server may have charged
-   * the card and then lost the answer, and "try another card" is how one payment becomes
-   * two. The sheet settles with `outcome_unknown` instead.
+   * - `cancelled` ends the sheet as `outcome_unknown`. The payer may have answered the
+   *   issuer before closing the challenge, so it is never reported as nothing happening.
+   * - `not_paid` with no `code` is a decline, and the payer may try another card.
+   * - A payment your own server holds, because it may still go through, is
+   *   `{ status: 'not_paid', code: 'payment_pending' }`: the sheet ends and offers no other
+   *   card. Any status that carries `payment_pending` is reported as `not_paid`.
+   * - A rejection is never offered to the payer as a decline: your server may have charged
+   *   the card and then lost the answer, and "try another card" is how one payment becomes
+   *   two. The sheet settles with `outcome_unknown` instead.
    */
-  readonly chargeSavedCard?: (card: SavedCard) => Promise<SavedCardAnswer>;
+  readonly chargeSavedCard?: (card: SavedCard) => Promise<CheckoutResult>;
 
   /** Extra schemes the wallet surface should refuse, on top of the app's own. */
   readonly ownSchemes?: readonly string[];

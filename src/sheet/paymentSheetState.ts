@@ -1,6 +1,4 @@
-import { invoiceIdFrom } from '../core/invoiceId';
-import { RETURN_STATE_PATTERN } from '../core/returnUrl';
-import { parseUrl } from '../core/url';
+import { settlePaidClaim } from '../core/returnUrl';
 import { CheckoutResultCode, CheckoutStatus } from '../types';
 import type { CheckoutResult } from '../types';
 import type { CardFieldsSnapshot } from './cardFieldsSnapshot';
@@ -9,8 +7,8 @@ import { isFatalFieldsFailure, sendsPayerToHostedCheckout } from './fieldsSessio
 import { FieldsFailure } from './fieldsSession';
 import type { FieldsFailureName } from './fieldsSession';
 import type { FieldsError } from './fieldsProtocol';
-import { needsAuthentication, walletForPlatform } from './savedCard';
-import type { PaymentWalletName, SavedCardAnswer, SavedCardAuthentication } from './savedCard';
+import { walletForPlatform } from './savedCard';
+import type { PaymentWalletName } from './savedCard';
 import { sheetStrings } from './sheetStrings';
 import type { PaymentSheetStrings } from './sheetStrings';
 
@@ -255,8 +253,6 @@ export type SheetVerdict =
   | { readonly act: 'retry'; readonly message: string }
   /** Hand the payer to the hosted checkout, for this reason. */
   | { readonly act: 'handOver'; readonly error: FieldsError }
-  /** Show the issuer's check for a saved card, and wait for the return link it ends on. */
-  | { readonly act: 'stepUp'; readonly authentication: SavedCardAuthentication }
   /** Keep this failure until whatever else is in flight has answered. */
   | { readonly act: 'hold'; readonly error: FieldsError }
   /** Do nothing at all. */
@@ -472,46 +468,24 @@ export function verdictForResult(
 }
 
 /**
- * Whether a saved card's answer is one the sheet can read: a request for the issuer's check,
- * or a result whose `status` is `paid`, `not_paid` or `cancelled`.
+ * Whether a saved card's answer is one the sheet can read: a result whose `status` is
+ * `paid`, `not_paid` or `cancelled`.
  *
  * The answer comes from the integrator's own function, typed but not checked, and it is
  * easy to forward a server's body as it stands, with its own `status` in its own words.
  * Settled as it is, that would end the sheet with a result that has no status the app can
  * act on.
  */
-function isKnownAnswer(answer: SavedCardAnswer): boolean {
+function isKnownAnswer(answer: CheckoutResult): boolean {
   if (typeof answer !== 'object' || answer === null) {
     return false;
   }
 
   return (
-    needsAuthentication(answer) ||
     answer.status === CheckoutStatus.Paid ||
     answer.status === CheckoutStatus.NotPaid ||
     answer.status === CheckoutStatus.Cancelled
   );
-}
-
-/**
- * What the sheet knows once a saved card's charge has answered with `verdict`.
- *
- * The charge is no longer in flight, except when the answer is the issuer's check: nothing
- * has been charged yet, but the payer is partway through paying that card, and the charge
- * is alive on the merchant's server until the check ends. A flag cleared there would let
- * the wallet, another saved card or the card form start a second payment under it.
- */
-export function flagsAfterSavedCardVerdict(flags: SheetFlags, verdict: SheetVerdict): SheetFlags {
-  return { ...flags, chargingSavedCard: verdict.act === 'stepUp' };
-}
-
-/**
- * What the sheet knows once the issuer's check for a saved card has ended with a result.
- *
- * The charge that was held in flight for the check is over, whichever way the check ended.
- */
-export function flagsAfterStepUp(flags: SheetFlags): SheetFlags {
-  return { ...flags, chargingSavedCard: false };
 }
 
 /**
@@ -530,51 +504,38 @@ export function verdictForPending(
 /**
  * What a saved card's answer means for the sheet.
  *
- * An answer that is neither a request for the check nor a result with a known `status` is
- * unconfirmed: the charge is alive on the merchant's server, as it is for any answer the
- * sheet cannot read. A result is read as every other is. A request for the issuer's check is shown, bound to
- * the invoice the charge made, which is the only thing that ties the return link the check
- * ends on to this charge. One the sheet cannot show (no invoice to bind to, an address that
- * is not `https:`, a return state the server would never have sent) is unconfirmed: the
- * charge is alive on the merchant's server, and the payer must not be offered another card.
+ * `chargeSavedCard` is the integrator's own call to their own server, and when the issuer
+ * challenges the payer it is also where the challenge runs, so whatever it returns is the
+ * end of that charge. The sheet reads it the way it reads anything in flight:
  *
- * The address has to be `https:`. The page it names is where the payer's issuer check is
- * shown, with the access token in a form it submits, so a page served over plain `http:`,
- * or by any other scheme, is one the token should never be sent through.
+ * - An answer that is not a result with a known `status` is unconfirmed: the charge may be
+ *   alive on the merchant's server, as it is for any answer the sheet cannot read.
+ * - `cancelled` is unconfirmed too. It is what a challenge settles with when the payer
+ *   closes it, and a payer can close it after answering the issuer, with the charge already
+ *   on its way, so it is never reported as nothing having happened.
+ * - Anything else is a claim of payment and goes through the rule every claim does: only an
+ *   invoice that is `PAID` is paid. A charge on a token makes an invoice of its own, so it
+ *   is not held to the sheet's `expectedInvoiceId`.
+ * - Any answer carrying `payment_pending` ends the sheet as `not_paid` and held, whatever
+ *   status it came with: a held charge is not a payment, and no other card is offered.
+ *
+ * What is left is read as every other answer is: a plain decline is the payer's to try
+ * again after, and anything else ends the sheet.
  */
 export function verdictForSavedCard(
   state: PaymentSheetState,
-  answer: SavedCardAnswer,
+  answer: CheckoutResult,
   strings: PaymentSheetStrings = {},
 ): SheetVerdict {
-  if (!isKnownAnswer(answer)) {
+  if (!isKnownAnswer(answer) || answer.status === CheckoutStatus.Cancelled) {
     return { act: 'settle', result: unconfirmedResult(strings) };
   }
 
-  if (!needsAuthentication(answer)) {
-    return verdictForResult(state, answer, strings);
+  const claim = settlePaidClaim(answer);
+
+  if (claim.code === CheckoutResultCode.PaymentPending) {
+    return verdictForResult(state, { ...claim, status: CheckoutStatus.NotPaid }, strings);
   }
 
-  const invoiceId = invoiceIdFrom(answer.invoiceId);
-  const address = typeof answer.stepUpUrl === 'string' ? answer.stepUpUrl.trim() : '';
-  const scheme = parseUrl(address)?.scheme;
-  const returnState = answer.returnState;
-  const usable =
-    invoiceId !== undefined &&
-    scheme === 'https' &&
-    (returnState === undefined || RETURN_STATE_PATTERN.test(returnState));
-
-  if (state.walletStray || !usable) {
-    return { act: 'settle', result: unconfirmedResult(strings) };
-  }
-
-  return {
-    act: 'stepUp',
-    authentication: {
-      requiresAuthentication: true,
-      stepUpUrl: address,
-      invoiceId,
-      ...(returnState === undefined ? {} : { returnState }),
-    },
-  };
+  return verdictForResult(state, claim, strings);
 }

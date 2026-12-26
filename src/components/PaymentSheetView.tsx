@@ -25,8 +25,6 @@ import { FieldsFailure } from '../sheet/fieldsSession';
 import {
   canPayByCard,
   emptySheetState,
-  flagsAfterSavedCardVerdict,
-  flagsAfterStepUp,
   isSettling,
   resolveHeldFailure,
   resultOfLeaving,
@@ -35,26 +33,22 @@ import {
   verdictForFailure,
   verdictForPending,
   verdictForResult,
-  verdictForSavedCard,
   verdictForWalletFailure,
   walletShown,
 } from '../sheet/paymentSheetState';
 import type { PaymentSheetState, SheetFlags } from '../sheet/paymentSheetState';
 import { cardBrandLabel, hasCardExpired } from '../sheet/savedCard';
-import type { SavedCard, SavedCardAuthentication } from '../sheet/savedCard';
+import { runSavedCardCharge } from '../sheet/savedCardCharge';
+import type { SavedCard } from '../sheet/savedCard';
 import { sheetStrings } from '../sheet/sheetStrings';
 import { sheetStyle } from '../sheet/sheetStyle';
 import { BillingFormView } from './BillingFormView';
 import { CardBox } from './CardBox';
-import { GetPayInCheckoutView } from './GetPayInCheckoutView';
 import { WalletButton } from './WalletButton';
 import type { PaymentSheetConfiguration } from '../sheet/paymentSheetConfiguration';
 
 /** Which screen of the sheet the payer is on. */
-type Screen = 'methods' | 'newCard' | 'stepUp' | 'done';
-
-/** How tall the issuer's check is drawn for a saved card, which it needs room for. */
-const STEP_UP_HEIGHT = 520;
+type Screen = 'methods' | 'newCard' | 'done';
 
 /**
  * How long a tap on the wallet button counts as the payer reaching for the wallet.
@@ -121,7 +115,6 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
     emptyBillingFields(config.billingCountry),
   );
   const [error, setError] = useState<string | undefined>(undefined);
-  const [stepUp, setStepUp] = useState<SavedCardAuthentication | undefined>(undefined);
 
   const box = useRef<CardFieldsController>(null);
   const finished = useRef(false);
@@ -248,12 +241,6 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
           heldFailure.current = verdict.error;
 
           return;
-        case 'stepUp':
-          setError(undefined);
-          setStepUp(verdict.authentication);
-          setScreen('stepUp');
-
-          return;
         case 'handOver':
           latest.current.onHandOver?.(verdict.error);
           settle({
@@ -325,45 +312,17 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
 
       setFlags((was) => ({ ...was, chargingSavedCard: true }));
 
-      try {
-        const answer = await charge(saved);
-        const verdict = verdictForSavedCard(
-          { ...state, chargingSavedCard: false },
-          answer,
-          config.strings,
-        );
-
-        setFlags((was) => flagsAfterSavedCardVerdict(was, verdict));
-        act(verdict, setError);
-      } catch {
-        /*
-         * The integrator's own call to their own server. Their server may have charged the
-         * card and then lost the answer, so this is never offered as a decline: "try
-         * another card" is how one payment becomes two.
-         */
-        setFlags((was) => ({ ...was, chargingSavedCard: false }));
-        settle(unconfirmedResult(config.strings));
-      }
-    },
-    [act, config.chargeSavedCard, config.strings, settle, state],
-  );
-
-  /**
-   * Takes what the issuer's check for a saved card ended with.
-   *
-   * The charge is no longer in flight, and the answer is read as any saved card's is.
-   */
-  const onStepUpComplete = useCallback(
-    (result: CheckoutResult) => {
-      setStepUp(undefined);
-      setScreen('methods');
-      setFlags(flagsAfterStepUp);
-      act(
-        verdictForResult({ ...state, chargingSavedCard: false }, result, config.strings),
-        setError,
+      const verdict = await runSavedCardCharge(
+        charge,
+        saved,
+        { ...state, chargingSavedCard: false },
+        config.strings,
       );
+
+      setFlags((was) => ({ ...was, chargingSavedCard: false }));
+      act(verdict, setError);
     },
-    [act, config.strings, state],
+    [act, config.chargeSavedCard, config.strings, state],
   );
 
   const wallet = walletShown(state, Platform.OS, config.wallets ?? []);
@@ -452,25 +411,6 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
           <Text style={[styles.close, { color: look.mutedText }]}>{words.close}</Text>
         </Pressable>
       </View>
-
-      {screen === 'stepUp' && stepUp !== undefined ? (
-        <View style={{ height: STEP_UP_HEIGHT }}>
-          <GetPayInCheckoutView
-            checkoutUrl={stepUp.stepUpUrl}
-            returnUrl={config.returnUrl}
-            expectedInvoiceId={stepUp.invoiceId}
-            {...(stepUp.returnState === undefined
-              ? {}
-              : { expectedReturnState: stepUp.returnState })}
-            onComplete={onStepUpComplete}
-            onLoadError={setError}
-          />
-        </View>
-      ) : null}
-
-      {screen === 'stepUp' && error !== undefined ? (
-        <Text style={[styles.hint, { color: look.danger }]}>{error}</Text>
-      ) : null}
 
       {screen === 'done' ? (
         <View style={styles.done}>

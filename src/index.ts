@@ -68,16 +68,9 @@ export {
   cardBrandFromName,
   cardBrandLabel,
   hasCardExpired,
-  needsAuthentication,
   walletForPlatform,
 } from './sheet/savedCard';
-export type {
-  CardBrandName,
-  PaymentWalletName,
-  SavedCard,
-  SavedCardAnswer,
-  SavedCardAuthentication,
-} from './sheet/savedCard';
+export type { CardBrandName, PaymentWalletName, SavedCard } from './sheet/savedCard';
 export { formatAmount } from './sheet/amount';
 export {
   FIELDS_CHANNEL_NAME,
