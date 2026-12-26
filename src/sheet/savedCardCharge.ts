@@ -32,3 +32,24 @@ export async function runSavedCardCharge(
     return { act: 'settle', result: unconfirmedResult(strings) };
   }
 }
+
+/**
+ * Keeps the sheet's `chargingSavedCard` flag up for as long as `run` is pending.
+ *
+ * The flag is what stops the payer paying another way while a saved card is charged, and
+ * the charge includes the issuer's challenge, so it has to stay up until `run` settles, and
+ * come down before the verdict is acted on, whether `run` resolves or rejects. It lives here
+ * and not in the component so a test can pin its lifetime.
+ */
+export async function holdChargingFlag<T>(
+  setCharging: (charging: boolean) => void,
+  run: () => Promise<T>,
+): Promise<T> {
+  setCharging(true);
+
+  try {
+    return await run();
+  } finally {
+    setCharging(false);
+  }
+}

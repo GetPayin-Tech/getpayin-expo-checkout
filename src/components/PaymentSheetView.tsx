@@ -38,7 +38,7 @@ import {
 } from '../sheet/paymentSheetState';
 import type { PaymentSheetState, SheetFlags } from '../sheet/paymentSheetState';
 import { cardBrandLabel, hasCardExpired } from '../sheet/savedCard';
-import { runSavedCardCharge } from '../sheet/savedCardCharge';
+import { holdChargingFlag, runSavedCardCharge } from '../sheet/savedCardCharge';
 import type { SavedCard } from '../sheet/savedCard';
 import { sheetStrings } from '../sheet/sheetStrings';
 import { sheetStyle } from '../sheet/sheetStyle';
@@ -310,16 +310,12 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
         return;
       }
 
-      setFlags((was) => ({ ...was, chargingSavedCard: true }));
-
-      const verdict = await runSavedCardCharge(
-        charge,
-        saved,
-        { ...state, chargingSavedCard: false },
-        config.strings,
+      const verdict = await holdChargingFlag(
+        (charging) => setFlags((was) => ({ ...was, chargingSavedCard: charging })),
+        () =>
+          runSavedCardCharge(charge, saved, { ...state, chargingSavedCard: false }, config.strings),
       );
 
-      setFlags((was) => ({ ...was, chargingSavedCard: false }));
       act(verdict, setError);
     },
     [act, config.chargeSavedCard, config.strings, state],

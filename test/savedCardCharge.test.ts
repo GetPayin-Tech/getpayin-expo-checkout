@@ -4,7 +4,7 @@ import { SessionGuard } from '../src/core/sessionGuard';
 import { GetPayInSessionBusyError } from '../src/errors';
 import { applyFieldsEvent, emptySnapshot } from '../src/sheet/cardFieldsSnapshot';
 import { emptySheetState, unconfirmedResult } from '../src/sheet/paymentSheetState';
-import { runSavedCardCharge } from '../src/sheet/savedCardCharge';
+import { holdChargingFlag, runSavedCardCharge } from '../src/sheet/savedCardCharge';
 import { CheckoutResultCode, CheckoutStatus } from '../src/types';
 import type { CheckoutResult } from '../src/types';
 
@@ -147,5 +147,68 @@ describe('a saved card’s charge', () => {
     expect(verdict).toEqual({ act: 'settle', result: unconfirmedResult() });
     release();
     await sheet;
+  });
+});
+
+/**
+ * The flag that keeps the payer from paying another way has to cover the issuer's challenge
+ * too, since that is part of the charge, and has to be down before the verdict is acted on.
+ */
+describe('the flag held while a saved card is charged', () => {
+  it('stays up through the challenge checkout and comes down with the verdict', async () => {
+    const { guard, release, sheet } = heldGuard();
+    const seen: boolean[] = [];
+    let flag = false;
+    let finishChallenge = (): void => {};
+    let challengeUp = (): void => {};
+    const up = new Promise<void>((resolve) => (challengeUp = resolve));
+    const charging = holdChargingFlag(
+      (charging) => {
+        flag = charging;
+        seen.push(charging);
+      },
+      () =>
+        runSavedCardCharge(
+          () =>
+            guard.run(
+              () =>
+                new Promise<CheckoutResult>((resolve) => {
+                  challengeUp();
+                  finishChallenge = () => resolve({ status: CheckoutStatus.Paid, invoiceId: '9' });
+                }),
+            ),
+          CARD,
+          STATE,
+          undefined,
+          guard,
+        ),
+    );
+
+    await up;
+    expect(flag).toBe(true);
+    finishChallenge();
+
+    await expect(charging).resolves.toEqual({
+      act: 'settle',
+      result: { status: CheckoutStatus.Paid, invoiceId: '9' },
+    });
+    expect(flag).toBe(false);
+    expect(seen).toEqual([true, false]);
+    release();
+    await sheet;
+  });
+
+  it('comes down when the charge rejects', async () => {
+    let flag = false;
+
+    await expect(
+      holdChargingFlag(
+        (charging) => (flag = charging),
+        async () => {
+          throw new Error('lost');
+        },
+      ),
+    ).rejects.toThrow('lost');
+    expect(flag).toBe(false);
   });
 });
