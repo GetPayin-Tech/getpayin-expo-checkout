@@ -117,9 +117,9 @@ All notable changes to this package are documented here. The format follows
   straight away, as StrictMode does in development and a Suspense reveal can, no longer
   answers a sheet that is still on screen. A provider hidden by `<Activity>` that stays
   hidden still counts as gone. This affects 0.2.0 too.
-- `GetPayInPaymentSheet.show()` called while a saved card's challenge checkout is running
-  is now refused with `GetPayInSessionBusyError`. Before, it replaced the open sheet, so the
-  first caller was never answered and the guard stayed busy for good.
+- `GetPayInPaymentSheet.show()` called while a saved card's charge is running is now
+  refused with `GetPayInSessionBusyError`. Before, it replaced the open sheet, so the first
+  caller was never answered and the guard stayed busy for good.
 - Two payment sheets presented in the same render no longer share one view, which left the
   second unable to settle.
 
