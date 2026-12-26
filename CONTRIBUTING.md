@@ -61,6 +61,10 @@ What the suite cannot cover is the phone. Before a release, check by hand:
    in the app's own screen.
 3. On an Android build without approval, with `googlePayInApp: false`: the checkout opens
    in the browser sheet, Google Pay pays, and the app gets the result back.
+4. On a real iPhone and a real Android phone, with a wallet configured: open the payment
+   sheet and confirm the wallet button is still there 10 seconds after it opened. A button
+   that goes away means the page's version mark was not read. Then pay with a saved card
+   that has a 3-D Secure check, and confirm the check opens over the sheet.
 
 ## Documentation
 
