@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 // Not React Native's own SafeAreaView: that one is deprecated since 0.81 and only pads on
 // iOS. On Android with edge-to-edge (always on for Expo 54 apps on Android 16) the modal
@@ -25,6 +25,7 @@ import {
 } from '../sessions/registry';
 import { createSessionHost } from '../sessions/sessionHost';
 import type { PaymentSheetConfiguration } from '../sheet/paymentSheetConfiguration';
+import { createSheetSlot } from '../sheet/sheetSlot';
 import type { CheckoutRequest, CheckoutResult, GetPayInProviderProps } from '../types';
 import { GetPayInCheckoutView } from './GetPayInCheckoutView';
 import { PaymentSheetView } from './PaymentSheetView';
@@ -83,10 +84,17 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
     | undefined
   >(undefined);
 
+  /**
+   * Who the open sheet answers to, kept outside the sheet's state so that a provider that
+   * unmounts with the sheet open can still answer it.
+   */
+  const slot = useRef(createSheetSlot());
+
   const present = useCallback(
     async (configuration: PaymentSheetConfiguration): Promise<CheckoutResult> => {
       const pending = createDeferred<CheckoutResult>();
 
+      slot.current.open(pending.resolve);
       setSheet({ configuration, answer: pending.resolve });
 
       return pending.promise;
@@ -94,14 +102,30 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
     [],
   );
 
+  /**
+   * Registers the sheet presenter, and when the provider unmounts with a sheet open,
+   * answers it with what leaving would give, so the caller's promise settles and the
+   * checkout guard is released.
+   */
   useEffect(() => {
+    const openSlot = slot.current;
+
     registerSheetPresenter(present);
 
-    return () => unregisterSheetPresenter(present);
+    return () => {
+      unregisterSheetPresenter(present);
+      openSlot.abandon();
+    };
   }, [present]);
+
+  /** Keeps what leaving the open sheet means, for an unmount that has to answer for it. */
+  const watchLeaving = useCallback((leave: () => CheckoutResult) => {
+    slot.current.watchLeaving(leave);
+  }, []);
 
   /** Answers the sheet's caller once, and takes the sheet away. */
   const closeSheet = useCallback((result: CheckoutResult) => {
+    slot.current.close(result);
     setSheet((open) => {
       open?.answer(result);
 
@@ -213,6 +237,7 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
                 <PaymentSheetView
                   configuration={sheet.configuration}
                   onComplete={closeSheet}
+                  onLeavingChange={watchLeaving}
                   {...(sheet.configuration.onHandover === undefined
                     ? {}
                     : { onHandOver: sheet.configuration.onHandover })}

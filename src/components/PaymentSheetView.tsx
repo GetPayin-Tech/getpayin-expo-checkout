@@ -91,6 +91,12 @@ export interface PaymentSheetViewProps {
 
   /** Called when the sheet gives up and the payer should go to the hosted checkout. */
   readonly onHandOver?: (error: FieldsError) => void;
+
+  /**
+   * Called after every render with what leaving the sheet means right now, for a host that
+   * goes away while the sheet is open and has to answer for it.
+   */
+  readonly onLeavingChange?: (leave: () => CheckoutResult) => void;
 }
 
 /**
@@ -105,7 +111,7 @@ export interface PaymentSheetViewProps {
  * the render it was made in.
  */
 export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Element {
-  const { configuration: config, onComplete, onHandOver } = props;
+  const { configuration: config, onComplete, onHandOver, onLeavingChange } = props;
   const words = sheetStrings(config.strings);
   const look = sheetStyle(config.style);
 
@@ -159,6 +165,7 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
 
   useEffect(() => {
     stateNow.current = state;
+    onLeavingChange?.(() => resultOfLeaving(state, config.strings));
   });
 
   /** Ends the sheet once, with what it knows. */
