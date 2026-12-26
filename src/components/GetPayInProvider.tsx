@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 // Not React Native's own SafeAreaView: that one is deprecated since 0.81 and only pads on
 // iOS. On Android with edge-to-edge (always on for Expo 54 apps on Android 16) the modal
@@ -25,6 +25,7 @@ import {
 } from '../sessions/registry';
 import { createSessionHost } from '../sessions/sessionHost';
 import type { PaymentSheetConfiguration } from '../sheet/paymentSheetConfiguration';
+import { createPresenterLink } from '../sheet/presenterLink';
 import { createSheetSlot } from '../sheet/sheetSlot';
 import type { CheckoutRequest, CheckoutResult, GetPayInProviderProps } from '../types';
 import { GetPayInCheckoutView } from './GetPayInCheckoutView';
@@ -89,51 +90,59 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
    * Who the open sheet answers to, kept outside the sheet's state so that a provider that
    * unmounts with the sheet open can still answer it.
    */
-  const slot = useRef(createSheetSlot());
+  const [slot] = useState(createSheetSlot);
 
   const present = useCallback(
     async (configuration: PaymentSheetConfiguration): Promise<CheckoutResult> => {
       const pending = createDeferred<CheckoutResult>();
 
-      const key = slot.current.open(pending.resolve);
+      const key = slot.open(pending.resolve);
 
       setSheet({ key, configuration, answer: pending.resolve });
 
       return pending.promise;
     },
-    [],
+    [slot],
   );
 
   /**
    * Registers the sheet presenter, and when the provider unmounts with a sheet open,
    * answers it with what leaving would give, so the caller's promise settles and the
-   * checkout guard is released.
+   * checkout guard is released. The answer waits a microtask, so an effect that React sets up
+   * again straight away, as StrictMode and a Suspense reveal do, does not answer a sheet that
+   * is still on screen.
    */
-  useEffect(() => {
-    const openSlot = slot.current;
+  const presenterLink = useMemo(
+    () =>
+      createPresenterLink(slot, {
+        register: registerSheetPresenter,
+        unregister: unregisterSheetPresenter,
+      }),
+    [slot],
+  );
 
-    registerSheetPresenter(present);
-
-    return () => {
-      unregisterSheetPresenter(present);
-      openSlot.abandon();
-    };
-  }, [present]);
+  useEffect(() => presenterLink(present), [presenterLink, present]);
 
   /** Keeps what leaving the open sheet means, for an unmount that has to answer for it. */
-  const watchLeaving = useCallback((leave: () => CheckoutResult) => {
-    slot.current.watchLeaving(leave);
-  }, []);
+  const watchLeaving = useCallback(
+    (leave: () => CheckoutResult) => {
+      slot.watchLeaving(leave);
+    },
+    [slot],
+  );
 
   /** Answers the sheet's caller once, and takes the sheet away. */
-  const closeSheet = useCallback((result: CheckoutResult) => {
-    slot.current.close(result);
-    setSheet((open) => {
-      open?.answer(result);
+  const closeSheet = useCallback(
+    (result: CheckoutResult) => {
+      slot.close(result);
+      setSheet((open) => {
+        open?.answer(result);
 
-      return undefined;
-    });
-  }, []);
+        return undefined;
+      });
+    },
+    [slot],
+  );
 
   const cancel = useCallback(() => host.cancel(), [host]);
 
