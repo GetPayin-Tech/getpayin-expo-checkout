@@ -35,12 +35,12 @@ import {
   verdictForResult,
   verdictForWalletFailure,
   walletShown,
-  withAnswer,
 } from '../sheet/paymentSheetState';
 import type { PaymentSheetState, SheetFlags } from '../sheet/paymentSheetState';
 import { cardBrandLabel, hasCardExpired } from '../sheet/savedCard';
 import { holdChargingFlag, runSavedCardCharge } from '../sheet/savedCardCharge';
 import type { SavedCard } from '../sheet/savedCard';
+import { reportLeaving, startPause } from '../sheet/sheetLifecycle';
 import { sheetStrings } from '../sheet/sheetStrings';
 import { sheetStyle } from '../sheet/sheetStyle';
 import { BillingFormView } from './BillingFormView';
@@ -135,14 +135,23 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
   const walletRelease = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  useEffect(
-    () => () => {
+  /**
+   * Marks the sheet live while it is mounted, and finished once it is not.
+   *
+   * Set again on every setup, so StrictMode's double-invoke of this effect does not leave a
+   * live sheet that can no longer settle. Once the view is gone, a late answer, such as one
+   * that arrives after the provider was unmounted, changes no state and starts no timer.
+   */
+  useEffect(() => {
+    finished.current = false;
+
+    return () => {
+      finished.current = true;
       clearTimeout(touchWindow.current);
       clearTimeout(walletRelease.current);
       clearTimeout(closing.current);
-    },
-    [],
-  );
+    };
+  }, []);
   const latest = useRef({ onComplete, onHandOver });
 
   useEffect(() => {
@@ -165,7 +174,7 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
 
   useEffect(() => {
     stateNow.current = state;
-    onLeavingChange?.(() => resultOfLeaving(state, config.strings));
+    reportLeaving(onLeavingChange, state, config.strings);
   });
 
   /** Ends the sheet once, with what it knows. */
@@ -191,9 +200,12 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
         return;
       }
 
-      setFlags((was) => withAnswer(was, result));
-      setScreen('done');
-      closing.current = setTimeout(() => settle(result), pause);
+      closing.current = startPause(result, pause, {
+        setFlags,
+        showDone: () => setScreen('done'),
+        settle,
+        later: setTimeout,
+      });
     },
     [settle],
   );
