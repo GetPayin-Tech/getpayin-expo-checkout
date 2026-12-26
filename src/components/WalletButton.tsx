@@ -61,6 +61,9 @@ export interface WalletButtonProps {
   /** Called once, when the page marked its charge as the surface left the screen. */
   readonly onChargingAfterLeaving?: () => void;
 
+  /** Called once, when the page marked its charge before it had stated any version. */
+  readonly onChargingUnversioned?: () => void;
+
   /** Called once, when the page says the bank has not answered the wallet's charge. */
   readonly onPending?: () => void;
 
@@ -158,6 +161,7 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
       onComplete: (result) => latest.current.onComplete(result),
       onCharging: () => latest.current.onCharging?.(),
       onChargingAfterLeaving: () => latest.current.onChargingAfterLeaving?.(),
+      onChargingUnversioned: () => latest.current.onChargingUnversioned?.(),
       onPending: () => latest.current.onPending?.(),
       onOutdated: () => latest.current.onOutdated?.(),
       onPaused: () => latest.current.onPaused?.(),

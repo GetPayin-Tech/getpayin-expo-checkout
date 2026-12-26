@@ -48,6 +48,14 @@ export interface PaymentSheetState {
    */
   readonly walletStray: boolean;
 
+  /**
+   * True once a wallet page marked its charge before it had stated any version.
+   *
+   * Such a page predates the protocol and reads a held payment as a decline, so no answer
+   * from it other than paid can be trusted to be one.
+   */
+  readonly walletUnversioned: boolean;
+
   /** The answer the sheet already has, if any. */
   readonly answer?: CheckoutResult;
 }
@@ -66,6 +74,7 @@ export function emptySheetState(card: CardFieldsSnapshot): PaymentSheetState {
     walletUnavailable: false,
     walletUnanswered: false,
     walletStray: false,
+    walletUnversioned: false,
   };
 }
 
@@ -442,7 +451,8 @@ export function verdictForWalletFailure(
  * Anything else ends the sheet, a payment the bank has not answered among it, which is put
  * in the sheet's own words. After a wallet charge nobody was holding for, any answer
  * ends it unconfirmed: another try could be a second payment, and a payment could be one
- * of two.
+ * of two. After a charge from a page that stated no version, any answer but paid ends it
+ * unconfirmed too: that page reads a held payment as a decline.
  */
 export function verdictForResult(
   state: PaymentSheetState,
@@ -450,6 +460,10 @@ export function verdictForResult(
   strings: PaymentSheetStrings = {},
 ): SheetVerdict {
   if (state.walletStray) {
+    return { act: 'settle', result: unconfirmedResult(strings) };
+  }
+
+  if (state.walletUnversioned && result.status !== CheckoutStatus.Paid) {
     return { act: 'settle', result: unconfirmedResult(strings) };
   }
 

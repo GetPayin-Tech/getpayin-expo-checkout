@@ -67,6 +67,18 @@ export interface WalletSurfaceOptions {
   readonly onChargingAfterLeaving?: () => void;
 
   /**
+   * Called once, right after `onCharging`, when the page marked its charge before it had
+   * stated any version.
+   *
+   * A page that predates the protocol states none, and reads a held payment as a decline.
+   * Its charge mark can arrive inside the wait for a version, so the page is not refused as
+   * outdated, and a decline from it cannot be trusted. Settle any answer from this surface
+   * other than paid as `outcome_unknown`: never offer the wallet again and never report a
+   * decline.
+   */
+  readonly onChargingUnversioned?: () => void;
+
+  /**
    * Called once, when the page says the bank has not answered the wallet's charge.
    *
    * The payment may still go through. Report it as held, never as a decline, and offer the
@@ -287,8 +299,14 @@ export class WalletSurfaceController {
 
     if (this.stopped) {
       this.options.onChargingAfterLeaving?.();
-    } else {
-      this.options.onCharging?.();
+
+      return;
+    }
+
+    this.options.onCharging?.();
+
+    if (this.pageVersion === undefined) {
+      this.options.onChargingUnversioned?.();
     }
   }
 

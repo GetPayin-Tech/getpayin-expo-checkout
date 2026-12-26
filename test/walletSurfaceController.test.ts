@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { emptySnapshot } from '../src/sheet/cardFieldsSnapshot';
 import { FIELDS_PAGE_VERSION } from '../src/sheet/fieldsPage';
+import { emptySheetState, verdictForResult } from '../src/sheet/paymentSheetState';
 import { WALLET_VERSION_WAIT, WalletSurfaceController } from '../src/sheet/walletSurfaceController';
 import type { WalletSurfaceOptions } from '../src/sheet/walletSurfaceController';
 import type { PayLinkFieldsSession } from '../src/sheet/fieldsSession';
-import { CheckoutStatus } from '../src/types';
+import { CheckoutResultCode, CheckoutStatus } from '../src/types';
 
 const PAGE = 'https://shop.example.com/paylink-fields.html';
 const RETURN_URL = 'myapp://payment-return';
@@ -484,5 +486,82 @@ describe('the page marking card payments as paused', () => {
     surface.mayNavigateTo(`${PAGE}#paylink-paused`, true);
 
     expect(onPaused).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * A page that states no version reads a held payment as a decline. When its charge mark
+ * lands inside the wait for a version it is not refused as outdated, so the sheet must not
+ * trust a decline from it. A page that stated the version keeps today's reading.
+ */
+describe('a charge from a page that had stated no version', () => {
+  const CURRENT = `${PAGE}#paylink-page-${FIELDS_PAGE_VERSION}`;
+  const DECLINED = `${RETURN_URL}?success=0&invoice_id=4512&message=Declined`;
+  const PAID = `${RETURN_URL}?success=1&invoice_id=4512&invoice_status=PAID`;
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Runs the surface the way the sheet does, keeping its flag and the answer it gets. */
+  function runSurface(versionFirst: boolean, answerLink: string) {
+    vi.useFakeTimers();
+
+    let unversioned = false;
+    const onOutdated = vi.fn();
+    const onComplete = vi.fn();
+    const { surface } = buildSurface({
+      onComplete,
+      onOutdated,
+      onChargingUnversioned: () => {
+        unversioned = true;
+      },
+    });
+
+    surface.pageFinished();
+
+    if (versionFirst) {
+      surface.noticeUrl(CURRENT);
+    }
+
+    vi.advanceTimersByTime(WALLET_VERSION_WAIT - 1000);
+    surface.noticeUrl(`${PAGE}#paylink-charging`);
+    surface.mayNavigateTo(answerLink, true);
+    vi.advanceTimersByTime(WALLET_VERSION_WAIT);
+
+    const state = { ...emptySheetState(emptySnapshot()), walletUnversioned: unversioned };
+
+    return {
+      onOutdated,
+      unversioned,
+      verdict: verdictForResult(state, onComplete.mock.calls[0]?.[0]),
+    };
+  }
+
+  it('settles a decline as outcome_unknown, never a retry', () => {
+    const { verdict, onOutdated, unversioned } = runSurface(false, DECLINED);
+
+    expect(unversioned).toBe(true);
+    expect(onOutdated).not.toHaveBeenCalled();
+    expect(verdict).toMatchObject({
+      act: 'settle',
+      result: { code: CheckoutResultCode.OutcomeUnknown },
+    });
+  });
+
+  it('keeps today’s retry on a page that stated the version', () => {
+    const { verdict, unversioned } = runSurface(true, DECLINED);
+
+    expect(unversioned).toBe(false);
+    expect(verdict).toMatchObject({ act: 'retry' });
+  });
+
+  it('judges a paid answer as it always did', () => {
+    const { verdict } = runSurface(false, PAID);
+
+    expect(verdict).toMatchObject({
+      act: 'settle',
+      result: { status: CheckoutStatus.Paid },
+    });
   });
 });

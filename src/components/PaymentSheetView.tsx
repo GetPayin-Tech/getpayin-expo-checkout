@@ -444,6 +444,9 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
                 onPending={() => act(verdictForPending(state, config.strings), setError)}
                 onCharging={() => setFlags((was) => ({ ...was, walletCharging: true }))}
                 onChargingAfterLeaving={() => setFlags((was) => ({ ...was, walletStray: true }))}
+                onChargingUnversioned={() =>
+                  setFlags((was) => ({ ...was, walletUnversioned: true }))
+                }
                 onOutdated={() =>
                   act(
                     verdictForWalletFailure(
