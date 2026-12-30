@@ -38,8 +38,12 @@ export interface FieldsReady {
    */
   readonly pageVersion?: number;
 
-  /** What will be charged, after any conversion, in hundredths whatever the currency. */
-  readonly amountMinor: number;
+  /**
+   * What will be charged, after any conversion, in hundredths whatever the currency.
+   *
+   * Absent when the message gave no amount, or one that is not a finite whole number.
+   */
+  readonly amountMinor?: number;
 
   /** The currency it will be charged in. */
   readonly currency: string;
@@ -214,6 +218,13 @@ function intAt(source: Record<string, unknown>, key: string): number | undefined
     : undefined;
 }
 
+/** The number at `key` when it is a finite whole number, otherwise `undefined`. */
+function wholeAt(source: Record<string, unknown>, key: string): number | undefined {
+  const value = source[key];
+
+  return typeof value === 'number' && Number.isSafeInteger(value) ? value : undefined;
+}
+
 function scalarAt(source: Record<string, unknown>, key: string): string | number | undefined {
   const value = source[key];
 
@@ -237,11 +248,12 @@ export function parseFieldsEvent(raw: string): FieldsEvent | undefined {
   switch (decoded['type']) {
     case 'ready': {
       const pageVersion = intAt(decoded, 'pageVersion');
+      const amountMinor = wholeAt(decoded, 'amountMinor');
 
       return {
         type: 'ready',
         ...(pageVersion === undefined ? {} : { pageVersion }),
-        amountMinor: intAt(decoded, 'amountMinor') ?? 0,
+        ...(amountMinor === undefined ? {} : { amountMinor }),
         currency: stringAt(decoded, 'currency') ?? '',
       };
     }
@@ -392,7 +404,7 @@ export function resultFromPayment(
 export function describeFieldsEvent(event: FieldsEvent): string {
   switch (event.type) {
     case 'ready':
-      return `ready ${event.amountMinor} ${event.currency}`;
+      return `ready ${event.amountMinor ?? 'no amount'} ${event.currency}`;
     case 'change':
       return `change ${event.field} ${event.empty ? 'empty' : event.valid ? 'valid' : 'incomplete'}`;
     case 'authenticating':

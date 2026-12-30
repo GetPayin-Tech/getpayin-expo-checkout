@@ -5,7 +5,7 @@ import {
   assertExpectedReturnState,
   assertReturnUrl,
 } from './core/validate';
-import { invoiceBoundTo } from './core/returnUrl';
+import { invoiceBoundTo, invoiceBoundToSession } from './core/returnUrl';
 import { GetPayInProviderMissingError } from './errors';
 import { getSheetPresenter } from './sessions/registry';
 import { wasOpenedToKeepTheCard } from './sheet/fieldsSession';
@@ -67,7 +67,7 @@ export const GetPayInPaymentSheet = {
     }
 
     const bound = invoiceBoundTo(
-      configuration.expectedInvoiceId,
+      invoiceBoundToSession(configuration.expectedInvoiceId, configuration.session.invoiceId),
       configuration.session.checkoutUrl,
     );
 

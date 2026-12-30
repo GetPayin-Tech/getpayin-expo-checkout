@@ -382,6 +382,23 @@ export function invoiceBoundTo<T extends string | number>(
   return named !== undefined && invoiceIdFrom(named) !== undefined ? named : undefined;
 }
 
+/**
+ * The invoice a payment sheet is bound to when the app named none: the one `/init` reported.
+ *
+ * `expected` wins when it is given. An id nothing can read binds nothing, as in
+ * {@link invoiceBoundTo}.
+ */
+export function invoiceBoundToSession(
+  expected: string | number | undefined,
+  sessionInvoiceId: string | number | undefined,
+): string | number | undefined {
+  if (expected !== undefined) {
+    return expected;
+  }
+
+  return invoiceIdFrom(sessionInvoiceId) === undefined ? undefined : sessionInvoiceId;
+}
+
 /** What {@link resolveReturn} needs in order to turn a link into a result. */
 export interface ReturnResolution {
   readonly expectedInvoiceId?: string | number;

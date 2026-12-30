@@ -173,13 +173,21 @@ export function applyFieldsEvent(
   event: FieldsEvent,
 ): CardFieldsSnapshot {
   switch (event.type) {
-    case 'ready':
-      return {
+    case 'ready': {
+      const next: { -readonly [K in keyof CardFieldsSnapshot]: CardFieldsSnapshot[K] } = {
         ...snapshot,
         ready: true,
-        amountMinor: event.amountMinor,
         currency: event.currency,
       };
+
+      if (event.amountMinor === undefined) {
+        delete next.amountMinor;
+      } else {
+        next.amountMinor = event.amountMinor;
+      }
+
+      return next;
+    }
     case 'change':
       return fieldChanged(snapshot, event);
     case 'authenticating':

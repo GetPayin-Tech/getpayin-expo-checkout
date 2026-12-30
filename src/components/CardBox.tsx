@@ -110,6 +110,7 @@ export function CardBox(props: CardBoxProps): React.JSX.Element {
   const view = useRef<CardPageHandle>(null);
 
   const loaded = useRef(false);
+  const address = useRef<string | undefined>(undefined);
   const box = useRef<CardFieldsController>(null);
   const [pageKey] = useState(newCode);
 
@@ -160,6 +161,7 @@ export function CardBox(props: CardBoxProps): React.JSX.Element {
 
           return true;
         },
+        address: () => address.current,
       },
     );
 
@@ -185,9 +187,14 @@ export function CardBox(props: CardBoxProps): React.JSX.Element {
 
   const handleLoadStart = useCallback(() => box.current?.pageLoading(), []);
 
-  const handleLoadEnd = useCallback(() => {
+  const handleLoadEnd = useCallback((event: { nativeEvent: { url?: string } }) => {
     loaded.current = true;
+    address.current = event.nativeEvent.url ?? address.current;
     box.current?.pageFinished();
+  }, []);
+
+  const handleNavigationState = useCallback((state: { url?: string }) => {
+    address.current = state.url ?? address.current;
   }, []);
 
   const handleError = useCallback((event: LoadErrorEvent) => {
@@ -231,6 +238,7 @@ export function CardBox(props: CardBoxProps): React.JSX.Element {
         onShouldStartLoadWithRequest={handleNavigation}
         onLoadStart={handleLoadStart}
         onLoadEnd={handleLoadEnd}
+        onNavigationStateChange={handleNavigationState}
         onError={handleError}
         onHttpError={handleHttpError}
         style={styles.page}

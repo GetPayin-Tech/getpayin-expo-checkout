@@ -12,6 +12,7 @@ import {
 } from '../src/sheet/fieldsProtocol';
 import type { FieldsPayment } from '../src/sheet/fieldsProtocol';
 import { FieldsFailure } from '../src/sheet/fieldsSession';
+import { applyFieldsEvent, emptySnapshot } from '../src/sheet/cardFieldsSnapshot';
 
 const RETURN_URL = 'myapp://payment-return';
 
@@ -358,13 +359,31 @@ describe('a message carrying only what it must', () => {
 });
 
 describe('an amount the page could not mean', () => {
-  it('is read as no amount at all', () => {
-    expect(parseFieldsEvent('{"type":"ready","amountMinor":1e21,"currency":"USD"}')).toMatchObject({
-      amountMinor: 0,
+  it.each([
+    ['too large to hold', '{"type":"ready","amountMinor":1e21,"currency":"USD"}'],
+    ['written as text', '{"type":"ready","amountMinor":"9742","currency":"USD"}'],
+    ['not a whole number', '{"type":"ready","amountMinor":12.5,"currency":"USD"}'],
+    ['missing', '{"type":"ready","currency":"USD"}'],
+  ])('is read as no amount when it is %s', (_name, raw) => {
+    const event = parseFieldsEvent(raw);
+
+    expect(event).toMatchObject({ type: 'ready' });
+    expect(event).not.toHaveProperty('amountMinor');
+  });
+
+  it('clears an amount an earlier ready message set', () => {
+    const first = applyFieldsEvent(emptySnapshot(), {
+      type: 'ready',
+      amountMinor: 100,
+      currency: 'EGP',
     });
-    expect(parseFieldsEvent('{"type":"ready","amountMinor":"9742"}')).toMatchObject({
-      amountMinor: 0,
-    });
+    const second = applyFieldsEvent(first, { type: 'ready', currency: 'EGP' });
+
+    expect(second.amountMinor).toBeUndefined();
+  });
+
+  it('describes a ready message with no amount', () => {
+    expect(describeFieldsEvent({ type: 'ready', currency: 'EGP' })).toBe('ready no amount EGP');
   });
 });
 

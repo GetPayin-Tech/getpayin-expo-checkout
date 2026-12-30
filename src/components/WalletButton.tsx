@@ -3,6 +3,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { WebViewNavigation } from 'react-native-webview';
 
+import { invoiceBoundToSession } from '../core/returnUrl';
 import type { CheckoutResult } from '../types';
 import { walletPageUrl } from '../sheet/fieldsPage';
 import type { PayLinkFieldsSession } from '../sheet/fieldsSession';
@@ -120,16 +121,8 @@ const TAP_SLOP = 18;
  * says the wallet cannot be shown.
  */
 export function WalletButton(props: WalletButtonProps): React.JSX.Element {
-  const {
-    height,
-    pageHeaders,
-    session,
-    pageUrl,
-    wallet,
-    returnUrl,
-    expectedInvoiceId,
-    expectedReturnState,
-  } = props;
+  const { height, pageHeaders, session, pageUrl, wallet, returnUrl, expectedReturnState } = props;
+  const expectedInvoiceId = invoiceBoundToSession(props.expectedInvoiceId, session.invoiceId);
   const surface = useRef<WalletSurfaceController>(null);
 
   const loaded = useRef(false);

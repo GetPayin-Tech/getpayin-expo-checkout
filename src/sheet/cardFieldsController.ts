@@ -37,7 +37,17 @@ export interface CardPagePort {
    * a charge that was never sent must fail the box rather than leave it waiting.
    */
   readonly run: (script: string) => boolean;
+
+  /**
+   * The address the page is on now, or `undefined` when there is none to read.
+   *
+   * The box starts and charges only while this is on the session's origin, so a port that
+   * cannot say leaves the box in the state of a page that did not load.
+   */
+  readonly address?: () => string | undefined;
 }
+
+const PAGE_NOT_LOADED = 'The card page could not be loaded.';
 
 /** What one card box needs to know about the payment it is taking. */
 export interface CardFieldsOptions {
@@ -196,6 +206,12 @@ export class CardFieldsController {
       return;
     }
 
+    if (!this.pageIsOnItsOrigin()) {
+      this.pageNotLoaded(PAGE_NOT_LOADED);
+
+      return;
+    }
+
     this.attempt = this.options.newAttempt();
     this.apply(withMessage({ ...this.current, charging: true, chargeStarted: false }, undefined));
 
@@ -215,9 +231,18 @@ export class CardFieldsController {
    * Every time, because a page that loads again has no fields until it is started, and a
    * box that skipped it would offer Pay on a page that can no longer take it. A page that
    * is already running ignores a second start.
+   *
+   * Only once the loaded page's address is on the session's origin. A page on any other
+   * address is not started, and the box fails as a page that did not load does.
    */
   pageFinished(): void {
     if (this.disposed || this.refusesThePage) {
+      return;
+    }
+
+    if (!this.pageIsOnItsOrigin()) {
+      this.pageNotLoaded(PAGE_NOT_LOADED);
+
       return;
     }
 
@@ -440,6 +465,13 @@ export class CardFieldsController {
     }
 
     return false;
+  }
+
+  /** True when the page's current address is on the session's origin. */
+  private pageIsOnItsOrigin(): boolean {
+    const address = this.page.address?.();
+
+    return address !== undefined && sessionServesFrom(this.options.session, address);
   }
 
   /** Runs a script in the page, failing the box when the page cannot be reached. */

@@ -48,7 +48,10 @@ export interface PaymentSheetConfiguration {
    */
   readonly keepTheCard?: boolean;
 
-  /** A result naming another invoice is refused. Left out, the session's invoice is used. */
+  /**
+   * A result naming another invoice is refused. Left out, the invoice in the checkout URL and
+   * the session's `invoiceId` are used.
+   */
   readonly expectedInvoiceId?: string | number;
 
   /**

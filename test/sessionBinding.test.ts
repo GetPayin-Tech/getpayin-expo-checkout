@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolveReturn } from '../src/core/returnUrl';
+import { invoiceBoundToSession, resolveReturn } from '../src/core/returnUrl';
 import { CheckoutResultCode, CheckoutStatus } from '../src/types';
 
 const RETURN_URL = 'myapp://payment-return';
@@ -100,5 +100,22 @@ describe('resolveReturn binds a link to the invoice it was opened for', () => {
 
     expect(result.status).toBe(CheckoutStatus.NotPaid);
     expect(result.message).toBe('Card declined');
+  });
+});
+
+describe('invoiceBoundToSession', () => {
+  it('uses the invoice the app named', () => {
+    expect(invoiceBoundToSession('INV-1', 7001)).toBe('INV-1');
+  });
+
+  it('uses the session invoice when the app named none', () => {
+    expect(invoiceBoundToSession(undefined, 7001)).toBe(7001);
+    expect(invoiceBoundToSession(undefined, 'INV-7')).toBe('INV-7');
+  });
+
+  it('binds nothing when neither names an invoice anything can read', () => {
+    expect(invoiceBoundToSession(undefined, undefined)).toBeUndefined();
+    expect(invoiceBoundToSession(undefined, '')).toBeUndefined();
+    expect(invoiceBoundToSession(undefined, 1.5)).toBeUndefined();
   });
 });

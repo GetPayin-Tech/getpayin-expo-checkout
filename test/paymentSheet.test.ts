@@ -107,6 +107,66 @@ describe('GetPayInPaymentSheet.show', () => {
     expect(seen[0]?.expectedInvoiceId).toBe('4512');
   });
 
+  it('binds the sheet to the invoice /init reported when the checkout URL names none', async () => {
+    const seen: PaymentSheetConfiguration[] = [];
+
+    present(async (config) => {
+      seen.push(config);
+
+      return { status: CheckoutStatus.Paid };
+    });
+
+    await GetPayInPaymentSheet.show(
+      configuration({
+        session: {
+          ...SESSION,
+          checkoutUrl: 'https://pay.getpayin.com/checkout/abc',
+          invoiceId: 7001,
+        },
+      }),
+    );
+
+    expect(seen[0]?.expectedInvoiceId).toBe(7001);
+  });
+
+  it('binds nothing from a session invoice id nothing can read', async () => {
+    const seen: PaymentSheetConfiguration[] = [];
+
+    present(async (config) => {
+      seen.push(config);
+
+      return { status: CheckoutStatus.Paid };
+    });
+
+    await GetPayInPaymentSheet.show(
+      configuration({
+        session: {
+          ...SESSION,
+          checkoutUrl: 'https://pay.getpayin.com/checkout/abc',
+          invoiceId: '',
+        },
+      }),
+    );
+
+    expect(seen[0]?.expectedInvoiceId).toBeUndefined();
+  });
+
+  it('keeps the invoice the integrator named over the session invoice', async () => {
+    const seen: PaymentSheetConfiguration[] = [];
+
+    present(async (config) => {
+      seen.push(config);
+
+      return { status: CheckoutStatus.Paid };
+    });
+
+    await GetPayInPaymentSheet.show(
+      configuration({ expectedInvoiceId: 9999, session: { ...SESSION, invoiceId: 7001 } }),
+    );
+
+    expect(seen[0]?.expectedInvoiceId).toBe(9999);
+  });
+
   it('keeps the invoice the integrator named', async () => {
     const seen: PaymentSheetConfiguration[] = [];
 

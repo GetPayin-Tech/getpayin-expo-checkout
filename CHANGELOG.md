@@ -140,6 +140,15 @@ All notable changes to this package are documented here. The format follows
   way.
 - The deep-link watcher marks the link the app was opened with as already used when it
   starts, so only a link that arrives while the checkout is open is read.
+- `GetPayInPaymentSheet.show()`, `PaymentSheetView` and `WalletButton` bind to
+  `session.invoiceId` when no `expectedInvoiceId` is given, as well as to the invoice in the
+  checkout URL, so a result for another invoice is not reported as paid.
+- A `ready` message from the card page whose amount is missing, or is not a finite whole
+  number, leaves `amountMinor` undefined, and the pay button shows its label. `FieldsReady`
+  has an optional `amountMinor` to match.
+- The card box starts only after the loaded page's address is on the session's origin, and
+  checks the current address again before a payment. Otherwise it fails the way a page that
+  did not load fails. `CardPagePort` has an optional `address` to read it from.
 
 ## [0.2.0] - 2026-11-30
 

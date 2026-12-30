@@ -40,6 +40,7 @@ function buildBox(overrides: Partial<CardFieldsOptions> = {}) {
   const onRefused = vi.fn();
   const onChange = vi.fn();
   let attempts = 0;
+  const page = { address: PAGE_URL as string | undefined };
 
   const box = new CardFieldsController(
     {
@@ -58,7 +59,7 @@ function buildBox(overrides: Partial<CardFieldsOptions> = {}) {
       onChange,
       ...overrides,
     },
-    { run },
+    { run, address: () => page.address },
   );
 
   const post = (message: Record<string, unknown>, key: string | null = PAGE_KEY): void => {
@@ -80,8 +81,60 @@ function buildBox(overrides: Partial<CardFieldsOptions> = {}) {
     }
   };
 
-  return { box, run, post, fill, onPayment, onFailure, onEvent, onRefused, onChange };
+  return { box, run, page, post, fill, onPayment, onFailure, onEvent, onRefused, onChange };
 }
+
+describe('the address of the page', () => {
+  it('does not start a page whose address is not on the session origin', () => {
+    const { box, run, page, onFailure } = buildBox();
+
+    page.address = 'https://elsewhere.example/fields.html';
+    box.pageFinished();
+
+    expect(run).not.toHaveBeenCalled();
+    expect(onFailure.mock.calls[0]?.[0]).toMatchObject({
+      failure: FieldsFailure.Unknown,
+      message: 'The card page could not be loaded.',
+    });
+  });
+
+  it('does not start a page that has no address', () => {
+    const { box, run, page, onFailure } = buildBox();
+
+    page.address = undefined;
+    box.pageFinished();
+
+    expect(run).not.toHaveBeenCalled();
+    expect(onFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not charge once the page is on another address', () => {
+    const { box, run, page, fill, onFailure } = buildBox();
+
+    box.pageFinished();
+    fill();
+    run.mockClear();
+    page.address = 'https://elsewhere.example/fields.html';
+    box.pay();
+
+    expect(run).not.toHaveBeenCalled();
+    expect(onFailure.mock.calls[0]?.[0]).toMatchObject({
+      failure: FieldsFailure.Unknown,
+      message: 'The card page could not be loaded.',
+    });
+  });
+
+  it('charges while the page is on the session origin', () => {
+    const { box, run, fill } = buildBox();
+
+    box.pageFinished();
+    fill();
+    run.mockClear();
+    box.pay();
+
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('starting the page', () => {
   it('hands the client token over in the command, not in the page’s address', () => {
@@ -115,7 +168,7 @@ describe('starting the page', () => {
         newAttempt: () => 'a1',
         onFailure,
       },
-      { run: () => false },
+      { run: () => false, address: () => PAGE_URL },
     );
 
     box.pageFinished();
@@ -130,7 +183,7 @@ describe('starting the page', () => {
     const onFailure = vi.fn();
     const box = new CardFieldsController(
       { session: SESSION, pageUrl: PAGE_URL, pageKey: PAGE_KEY, newAttempt: () => 'a1', onFailure },
-      { run },
+      { run, address: () => PAGE_URL },
     );
 
     box.pageFinished();
@@ -211,7 +264,7 @@ describe('the page it was given', () => {
         pageKey: PAGE_KEY,
         newAttempt: () => 'a1',
       },
-      { run },
+      { run, address: () => PAGE_URL },
     );
 
     await Promise.resolve();
@@ -467,7 +520,7 @@ describe('a box that is gone', () => {
     });
     const box = new CardFieldsController(
       { session: SESSION, pageUrl: PAGE_URL, pageKey: PAGE_KEY, newAttempt: () => 'a1' },
-      { run },
+      { run, address: () => PAGE_URL },
     );
 
     expect(() => {
@@ -525,7 +578,7 @@ describe('what the box is holding', () => {
         onEvent: () => box.dispose(),
         onFailure,
       },
-      { run },
+      { run, address: () => PAGE_URL },
     );
 
     box.pageNotLoaded('The card page could not be loaded.');

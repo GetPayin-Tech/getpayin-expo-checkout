@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 
+import { invoiceBoundToSession } from '../core/returnUrl';
 import { CheckoutResultCode, CheckoutStatus } from '../types';
 import type { CheckoutResult } from '../types';
 import { formatAmount } from '../sheet/amount';
@@ -150,6 +151,7 @@ export interface PaymentSheetViewProps {
  */
 export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Element {
   const { configuration: config, onComplete, onHandOver, onLeavingChange } = props;
+  const boundInvoiceId = invoiceBoundToSession(config.expectedInvoiceId, config.session.invoiceId);
   const words = sheetStrings(config.strings);
   const look = sheetStyle(config.style);
 
@@ -304,7 +306,7 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
 
   const onPayment = useCallback(
     (payment: FieldsPayment) => {
-      const result = resultFromPayment(payment, config.expectedInvoiceId, {
+      const result = resultFromPayment(payment, boundInvoiceId, {
         ...(config.expectedReturnState === undefined
           ? {}
           : { expectedReturnState: config.expectedReturnState }),
@@ -313,7 +315,7 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
 
       act(verdictForResult(state, result, config.strings), setError);
     },
-    [act, config.expectedInvoiceId, config.expectedReturnState, config.strings, state],
+    [act, boundInvoiceId, config.expectedReturnState, config.strings, state],
   );
 
   const onFailure = useCallback(
@@ -445,9 +447,7 @@ export function PaymentSheetView(props: PaymentSheetViewProps): React.JSX.Elemen
                   : { pageHeaders: config.fieldsPageHeaders })}
                 wallet={wallet}
                 returnUrl={config.returnUrl}
-                {...(config.expectedInvoiceId === undefined
-                  ? {}
-                  : { expectedInvoiceId: config.expectedInvoiceId })}
+                {...(boundInvoiceId === undefined ? {} : { expectedInvoiceId: boundInvoiceId })}
                 {...(config.expectedReturnState === undefined
                   ? {}
                   : { expectedReturnState: config.expectedReturnState })}
