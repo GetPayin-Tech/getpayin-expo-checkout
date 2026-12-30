@@ -164,14 +164,15 @@ describe('runBrowserCheckout', () => {
     expect(browser.dismissBrowser).toHaveBeenCalledTimes(1);
   });
 
-  it('ignores a sheet URL that is not the return link', async () => {
+  it('reports a sheet URL that is not the return link as an outcome nobody can confirm', async () => {
     browser.openAuthSessionAsync.mockResolvedValue({
       type: 'success',
       url: 'https://pay.getpayin.com/checkout/abc?success=1',
     });
 
     await expect(runBrowserCheckout(REQUEST)).resolves.toMatchObject({
-      status: CheckoutStatus.Cancelled,
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.OutcomeUnknown,
     });
   });
 
@@ -227,7 +228,7 @@ describe('a checkout bound to its own invoice', () => {
    */
   it('passes a link for another invoice over and still answers its own', async () => {
     browser.openAuthSessionAsync.mockImplementation(async () => {
-      emit(`${RETURN_URL}?success=1&invoice_id=9999`);
+      emit(`${RETURN_URL}?success=0&invoice_id=9999`);
       emit(`${RETURN_URL}?success=1&invoice_id=4512`);
       await wait(10);
 
@@ -255,6 +256,35 @@ describe('a checkout bound to its own invoice', () => {
     await expect(runBrowserCheckout(BOUND)).resolves.toMatchObject({
       status: CheckoutStatus.NotPaid,
       code: CheckoutResultCode.OutcomeUnknown,
+    });
+  });
+
+  it('reports a later paid result as not paid once a paid link for another invoice was passed over', async () => {
+    browser.openAuthSessionAsync.mockImplementation(async () => {
+      emit(`${RETURN_URL}?success=1&invoice_id=9999`);
+      emit(`${RETURN_URL}?success=1&invoice_id=4512`);
+      await wait(10);
+
+      return { type: 'dismiss' };
+    });
+
+    await expect(runBrowserCheckout(BOUND)).resolves.toMatchObject({
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.OutcomeUnknown,
+    });
+  });
+
+  it('still reports a paid result after a link that says success=0 was passed over', async () => {
+    browser.openAuthSessionAsync.mockImplementation(async () => {
+      emit(`${RETURN_URL}?success=0&invoice_id=9999`);
+      emit(`${RETURN_URL}?success=1&invoice_id=4512`);
+      await wait(10);
+
+      return { type: 'dismiss' };
+    });
+
+    await expect(runBrowserCheckout(BOUND)).resolves.toMatchObject({
+      status: CheckoutStatus.Paid,
     });
   });
 

@@ -81,7 +81,7 @@ describe('the link the app was launched with', () => {
     watcher.stop();
   });
 
-  it('accepts an intent URL that differs from the launch URL, as a recreated activity sends', async () => {
+  it('does not read an intent URL that is already there when the watcher starts', async () => {
     linking.initialUrl.current = null;
 
     const watchForReturnUrl = await importWatcher();
@@ -94,7 +94,7 @@ describe('the link the app was launched with', () => {
     const watcher = watchForReturnUrl(RETURN_URL, onMatch);
     await flush();
 
-    expect(onMatch).toHaveBeenCalledExactlyOnceWith(recreated);
+    expect(onMatch).not.toHaveBeenCalled();
     watcher.stop();
   });
 

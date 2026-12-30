@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { CheckoutStatus } from '../src/types';
+import { CheckoutResultCode, CheckoutStatus } from '../src/types';
 import { createNavigationHandler } from '../src/webview/navigationHandler';
 import type { NavigationHandlerOptions } from '../src/webview/navigationHandler';
 
@@ -110,10 +110,74 @@ describe('createNavigationHandler', () => {
     expect(onPassedOver).toHaveBeenCalledTimes(1);
   });
 
-  it('still answers the link it was waiting for after passing one over', () => {
+  it('reports a later paid result as not paid once a paid link for another invoice was passed over', () => {
     const { navigate, onComplete } = buildHandler({ expectedInvoiceId: 'INV-REAL' });
 
     navigate('myapp://payment-return?success=1&invoice_id=INV-OTHER');
+    navigate('myapp://payment-return?success=1&invoice_id=INV-REAL');
+
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete.mock.calls[0]?.[0]).toMatchObject({
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.OutcomeUnknown,
+    });
+  });
+
+  it('keeps a decline as it is after a paid link for another invoice was passed over', () => {
+    const { navigate, onComplete } = buildHandler({ expectedInvoiceId: 'INV-REAL' });
+
+    navigate('myapp://payment-return?success=1&invoice_id=INV-OTHER');
+    navigate('myapp://payment-return?success=0&invoice_id=INV-REAL&message=Declined');
+
+    expect(onComplete.mock.calls[0]?.[0]).toMatchObject({
+      status: CheckoutStatus.NotPaid,
+      message: 'Declined',
+    });
+    expect(onComplete.mock.calls[0]?.[0]).not.toHaveProperty(
+      'code',
+      CheckoutResultCode.OutcomeUnknown,
+    );
+  });
+
+  it('still reports a paid result after a link that says success=0 was passed over', () => {
+    const { navigate, onComplete } = buildHandler({ expectedInvoiceId: 'INV-REAL' });
+
+    navigate('myapp://payment-return?success=0&invoice_id=INV-OTHER');
+    navigate('myapp://payment-return?success=1&invoice_id=INV-REAL');
+
+    expect(onComplete.mock.calls[0]?.[0]).toMatchObject({ status: CheckoutStatus.Paid });
+  });
+
+  it('counts a link in the return scheme that is not the return link as passed over', () => {
+    const { navigate, onComplete, onPassedOver } = buildHandler();
+
+    expect(navigate('myapp://orders/42')).toBe(false);
+
+    expect(onPassedOver).toHaveBeenCalledTimes(1);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it('counts a link in one of the app schemes as passed over', () => {
+    const { navigate, onPassedOver } = buildHandler({ ownSchemes: ['otherapp'] });
+
+    expect(navigate('otherapp://home')).toBe(false);
+
+    expect(onPassedOver).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not count an ordinary web page or a bank app link as passed over', () => {
+    const { navigate, onPassedOver } = buildHandler();
+
+    navigate('https://pay.getpayin.com/checkout/abc');
+    navigate('mybank://authorise/3ds/9');
+
+    expect(onPassedOver).not.toHaveBeenCalled();
+  });
+
+  it('still answers the link it was waiting for after passing one over', () => {
+    const { navigate, onComplete } = buildHandler({ expectedInvoiceId: 'INV-REAL' });
+
+    navigate('myapp://payment-return?success=0&invoice_id=INV-OTHER');
     navigate('myapp://payment-return?success=1&invoice_id=INV-REAL');
 
     expect(onComplete).toHaveBeenCalledTimes(1);

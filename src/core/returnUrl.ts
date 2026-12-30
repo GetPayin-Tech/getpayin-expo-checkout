@@ -498,6 +498,31 @@ export function resolveReturn(url: string, options: ReturnResolution): CheckoutR
   );
 }
 
+/** True when the return link says `success=1`. */
+export function returnLinkSaysPaid(url: string): boolean {
+  return readReturnClaim(url).status === CheckoutStatus.Paid;
+}
+
+/**
+ * The result for a checkout that passed over a return link saying `success=1`.
+ *
+ * A paid result that comes after such a link is reported as `not_paid` with `outcome_unknown`.
+ * Any other result is returned as it is.
+ */
+export function afterPaidLinkPassedOver(result: CheckoutResult): CheckoutResult {
+  if (result.status !== CheckoutStatus.Paid) {
+    return result;
+  }
+
+  return {
+    status: CheckoutStatus.NotPaid,
+    code: CheckoutResultCode.OutcomeUnknown,
+    message:
+      'The checkout could not confirm the result. Confirm the invoice on your server before ' +
+      'you treat it as paid.',
+  };
+}
+
 /** The result for a payer who closed the checkout without finishing. */
 export function cancelledResult(message?: string): CheckoutResult {
   return {

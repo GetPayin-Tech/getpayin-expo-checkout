@@ -130,6 +130,16 @@ All notable changes to this package are documented here. The format follows
   caller was never answered and the guard stayed busy for good.
 - Two payment sheets presented in the same render no longer share one view, which left the
   second unable to settle.
+- Once a checkout has passed over a return link that says `success=1`, a later paid result
+  is reported as `not_paid` with `outcome_unknown`. This holds in the in-app checkout view,
+  in `GetPayInCheckout.open`, in the browser sheet and on the wallet button.
+- While a checkout is open, a link in the return scheme or in one of the app's own schemes
+  that is not the exact return link counts as passed over, as a return link for another
+  invoice does, so a later close reads as `outcome_unknown` rather than `cancelled`. A
+  browser sheet that ends `success` with a URL that is not the return link counts the same
+  way.
+- The deep-link watcher marks the link the app was opened with as already used when it
+  starts, so only a link that arrives while the checkout is open is read.
 
 ## [0.2.0] - 2026-11-30
 

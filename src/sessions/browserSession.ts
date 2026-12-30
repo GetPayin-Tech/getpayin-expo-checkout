@@ -2,11 +2,13 @@ import * as WebBrowser from 'expo-web-browser';
 
 import { createDeferred } from '../core/deferred';
 import {
+  afterPaidLinkPassedOver,
   cancelledResult,
   invoiceBoundTo,
   matchesReturnUrl,
   resolveReturn,
   returnLinkAnswers,
+  returnLinkSaysPaid,
 } from '../core/returnUrl';
 import type { ReturnResolution } from '../core/returnUrl';
 import { CheckoutResultCode, CheckoutStatus } from '../types';
@@ -75,6 +77,10 @@ function withGrace(promise: Promise<CheckoutResult>): Promise<CheckoutResult | u
  *
  * A watcher answers once, so one that has passed a link over is replaced rather than reused:
  * this checkout is still waiting for its own link, and the next one may be it.
+ *
+ * Once a link that says `success=1` has been passed over, a later paid result is reported as
+ * `not_paid` with `outcome_unknown`. A sheet that ends `success` with a URL that is not the
+ * return link counts as a link passed over.
  */
 export async function runBrowserCheckout(request: CheckoutRequest): Promise<CheckoutResult> {
   const { checkoutUrl, options } = request;
@@ -87,17 +93,25 @@ export async function runBrowserCheckout(request: CheckoutRequest): Promise<Chec
   const deferred = createDeferred<CheckoutResult>();
   let watcher: DeepLinkWatcher | undefined;
   let passedOver = false;
+  let paidLinkPassedOver = false;
+
+  const settleWith = (url: string): void => {
+    const result = resolveReturn(url, resolution);
+
+    deferred.resolve(paidLinkPassedOver ? afterPaidLinkPassedOver(result) : result);
+  };
 
   const onLink = (url: string): void => {
     if (!returnLinkAnswers(url, bound, state)) {
       passedOver = true;
+      paidLinkPassedOver = paidLinkPassedOver || returnLinkSaysPaid(url);
       watcher?.stop();
       watcher = watchForReturnUrl(options.returnUrl, onLink);
 
       return;
     }
 
-    deferred.resolve(resolveReturn(url, resolution));
+    settleWith(url);
   };
 
   watcher = watchForReturnUrl(options.returnUrl, onLink);
@@ -105,15 +119,14 @@ export async function runBrowserCheckout(request: CheckoutRequest): Promise<Chec
   try {
     const session = await WebBrowser.openAuthSessionAsync(checkoutUrl, options.returnUrl);
 
-    if (
-      session.type === 'success' &&
-      typeof session.url === 'string' &&
-      matchesReturnUrl(session.url, options.returnUrl)
-    ) {
-      if (returnLinkAnswers(session.url, bound, state)) {
-        deferred.resolve(resolveReturn(session.url, resolution));
+    if (session.type === 'success' && typeof session.url === 'string') {
+      if (!matchesReturnUrl(session.url, options.returnUrl)) {
+        passedOver = true;
+      } else if (returnLinkAnswers(session.url, bound, state)) {
+        settleWith(session.url);
       } else {
         passedOver = true;
+        paidLinkPassedOver = paidLinkPassedOver || returnLinkSaysPaid(session.url);
       }
     }
 

@@ -42,10 +42,9 @@ const launchUrlRead = Linking.getInitialURL()
 /**
  * Watches for the return link arriving as a deep link.
  *
- * Both sources are covered: the `url` event for an app that is already running, and
- * `getInitialURL()` for an activity the system recreated under a live session, which on
- * Android carries the returning link in its new intent. Each watcher acts at most once,
- * so a link that arrives from both at the same moment produces one result.
+ * Only a link that arrives while the watcher runs is read. The link the app was opened with,
+ * as `getInitialURL()` reports it when the watcher starts, is marked as used and is never
+ * passed on. Each watcher acts at most once.
  */
 export function watchForReturnUrl(
   returnUrl: string,
@@ -68,12 +67,9 @@ export function watchForReturnUrl(
   void launchUrlRead
     .then(() => Linking.getInitialURL())
     .then((url) => {
-      if (url === null || consumedInitialUrls.has(url)) {
-        return;
+      if (url !== null) {
+        consumedInitialUrls.add(url);
       }
-
-      consumedInitialUrls.add(url);
-      handle(url);
     })
     .catch(ignore);
 

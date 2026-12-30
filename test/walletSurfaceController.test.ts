@@ -247,6 +247,32 @@ describe('an address with nothing to say', () => {
   });
 });
 
+describe('a return link for another invoice', () => {
+  it('turns a later paid result into an outcome nobody can confirm', () => {
+    const { surface, onComplete } = buildSurface({ expectedInvoiceId: 4512 });
+
+    surface.pageFinished();
+    surface.mayNavigateTo(`${RETURN_URL}?success=1&invoice_id=9999`, true);
+    surface.mayNavigateTo(`${RETURN_URL}?success=1&invoice_id=4512`, true);
+
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete.mock.calls[0]?.[0]).toMatchObject({
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.OutcomeUnknown,
+    });
+  });
+
+  it('leaves a later paid result alone when the other link said success=0', () => {
+    const { surface, onComplete } = buildSurface({ expectedInvoiceId: 4512 });
+
+    surface.pageFinished();
+    surface.mayNavigateTo(`${RETURN_URL}?success=0&invoice_id=9999`, true);
+    surface.mayNavigateTo(`${RETURN_URL}?success=1&invoice_id=4512`, true);
+
+    expect(onComplete.mock.calls[0]?.[0]).toMatchObject({ status: CheckoutStatus.Paid });
+  });
+});
+
 describe('a link to another app', () => {
   /**
    * The wallet's page is GetPayIn's, and a bank app step belongs to the card box's own

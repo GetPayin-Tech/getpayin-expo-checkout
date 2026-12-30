@@ -1,5 +1,10 @@
-import { classifyNavigation } from '../core/navigation';
-import { resolveReturn, returnLinkAnswers } from '../core/returnUrl';
+import { classifyNavigation, isOwnSchemeLink } from '../core/navigation';
+import {
+  afterPaidLinkPassedOver,
+  resolveReturn,
+  returnLinkAnswers,
+  returnLinkSaysPaid,
+} from '../core/returnUrl';
 import type { CheckoutResult } from '../types';
 
 /**
@@ -34,7 +39,8 @@ export interface NavigationHandlerOptions {
 
   /**
    * Called when a return link named another invoice, or none, or did not carry the expected
-   * `return_state`, and was passed over.
+   * `return_state`, and was passed over. Also called for a link in the return scheme or one
+   * of the app's own schemes that is not the exact return link.
    *
    * The checkout is still open and still waiting for its own link. Nothing has to be done
    * about it; it is here so a screen can report a close it cannot confirm, rather than a
@@ -54,37 +60,44 @@ export interface NavigationHandlerOptions {
  * Each handler completes at most once. The return link can reach a live web view more
  * than once — a redirect followed by the payer's own back navigation, for instance — and a
  * second result for one checkout would be reported as a second payment.
+ *
+ * Once the checkout has passed over a return link that says `success=1`, a later paid result
+ * is reported as `not_paid` with `outcome_unknown`.
  */
 export function createNavigationHandler(
   options: NavigationHandlerOptions,
 ): (request: NavigationRequest) => boolean {
   let completed = false;
+  let paidLinkPassedOver = false;
 
   return (request: NavigationRequest): boolean => {
-    const decision = classifyNavigation(request.url, {
+    const context = {
       returnUrl: options.returnUrl,
       ownSchemes: options.ownSchemes,
       isTopFrame: request.isTopFrame,
-    });
+    };
+    const decision = classifyNavigation(request.url, context);
 
     if (decision === 'return') {
       if (
         !completed &&
         !returnLinkAnswers(request.url, options.expectedInvoiceId, options.expectedReturnState)
       ) {
+        paidLinkPassedOver = paidLinkPassedOver || returnLinkSaysPaid(request.url);
         options.onPassedOver?.();
       } else if (!completed) {
         completed = true;
-        options.onComplete(
-          resolveReturn(request.url, {
-            ...(options.expectedInvoiceId === undefined
-              ? {}
-              : { expectedInvoiceId: options.expectedInvoiceId }),
-            ...(options.expectedReturnState === undefined
-              ? {}
-              : { expectedReturnState: options.expectedReturnState }),
-          }),
-        );
+
+        const result = resolveReturn(request.url, {
+          ...(options.expectedInvoiceId === undefined
+            ? {}
+            : { expectedInvoiceId: options.expectedInvoiceId }),
+          ...(options.expectedReturnState === undefined
+            ? {}
+            : { expectedReturnState: options.expectedReturnState }),
+        });
+
+        options.onComplete(paidLinkPassedOver ? afterPaidLinkPassedOver(result) : result);
       }
 
       return false;
@@ -94,6 +107,10 @@ export function createNavigationHandler(
       options.onExternal(request.url);
 
       return false;
+    }
+
+    if (decision === 'block' && !completed && isOwnSchemeLink(request.url, context)) {
+      options.onPassedOver?.();
     }
 
     return decision === 'load';

@@ -75,6 +75,20 @@ function isOwnScheme(scheme: string, context: NavigationContext): boolean {
 }
 
 /**
+ * True when `url` is in the return link's scheme or one of the app's own schemes, and is not
+ * the exact return link.
+ */
+export function isOwnSchemeLink(url: string, context: NavigationContext): boolean {
+  if (matchesReturnUrl(url, context.returnUrl)) {
+    return false;
+  }
+
+  const parsed = parseUrl(url);
+
+  return parsed !== undefined && isOwnScheme(parsed.scheme, context);
+}
+
+/**
  * Decides how one navigation request is handled.
  *
  * `return` ends the checkout. `load` stays in the web view. `block` is refused outright.
