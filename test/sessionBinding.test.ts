@@ -52,12 +52,12 @@ describe('resolveReturn binds a link to the invoice it was opened for', () => {
    * `invoiceId` is a name a looser reader would take for `invoice_id`, so the link is refused
    * as unreadable before the invoice is even compared.
    */
-  it('refuses a genuine link for another invoice with an extra invoiceId put in front', () => {
-    const replayed =
+  it('refuses a link for another invoice that also carries a looser invoiceId name', () => {
+    const arrived =
       `${RETURN_URL}?invoiceId=5001&success=1&invoice_id=4000` +
       '&invoice_status=PAID&signature=c2lnbmF0dXJl';
 
-    const result = resolveReturn(replayed, { expectedInvoiceId: 5001 });
+    const result = resolveReturn(arrived, { expectedInvoiceId: 5001 });
 
     expect(result.status).toBe(CheckoutStatus.NotPaid);
     expect(result.code).toBe(CheckoutResultCode.UnreadableReturnLink);
@@ -73,7 +73,7 @@ describe('resolveReturn binds a link to the invoice it was opened for', () => {
   });
 
   it('refuses a paid link that names a different invoice', () => {
-    const result = resolveReturn(`${RETURN_URL}?success=1&invoice_id=INV-ATTACKER`, {
+    const result = resolveReturn(`${RETURN_URL}?success=1&invoice_id=INV-OTHER`, {
       expectedInvoiceId: 'INV-1',
     });
 

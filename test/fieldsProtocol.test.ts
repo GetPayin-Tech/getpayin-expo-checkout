@@ -325,7 +325,7 @@ describe('the commands the host sends the page', () => {
   /**
    * The rule lives here rather than at the call site: the gateway drops a block without
    * both names, so a half-named address would be sent and then silently ignored, and the
-   * charge billed to the company's placeholder while the sheet believed otherwise.
+   * charge sent without the address while the sheet believed otherwise.
    */
   it('refuses to send an address the gateway would drop', () => {
     expect(payCommand({ billing: { name: 'Ada', city: 'Cairo', address: '1 Main St' } })).toBe(

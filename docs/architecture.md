@@ -88,8 +88,8 @@ point:
   start. It belongs to no session, and letting a later checkout read it would report a
   payment that never happened.
 
-Getting this wrong is not a style question: it is how a forged link that cold-starts the
-app becomes the next checkout's `paid`.
+Getting this wrong is not a style question: it is how a link that cold-starts the
+app could become the next checkout's `paid`.
 
 ## Testing
 

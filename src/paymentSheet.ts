@@ -28,7 +28,7 @@ const CARD_SAVE_NOT_ASKED =
  * The sheet is React Native — the wallet row, the saved cards, the pay button, every
  * label. Only the card number and security code are not, because they have to be rendered
  * by the gateway; they sit in a box on a page you host at your registered origin. Every
- * call behind it goes to PayLink.
+ * call behind it goes to GetPayIn.
  */
 export const GetPayInPaymentSheet = {
   /**

@@ -127,7 +127,7 @@ describe('sessionServesFrom', () => {
 });
 
 describe('fieldsFailureFromCode', () => {
-  it('reads PayLink’s codes however they are written', () => {
+  it('reads GetPayIn’s codes however they are written', () => {
     expect(fieldsFailureFromCode(' Origin_Not_Allowed ')).toBe(FieldsFailure.OriginNotAllowed);
     expect(fieldsFailureFromCode('card_invalid')).toBe(FieldsFailure.CardInvalid);
   });

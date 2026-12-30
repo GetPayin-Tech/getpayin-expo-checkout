@@ -73,7 +73,7 @@ link it did not ask for; see
 [Refusing a link your app did not ask for](docs/taking-payments.md#refusing-a-link-your-app-did-not-ask-for).
 
 > **The result in the app is not proof of payment.** Your return scheme is public, so
-> anything on the phone can forge that link. Confirm the `invoice.paid` webhook on your
+> any app on the phone can open yours with a link of its own. Confirm the `invoice.paid` webhook on your
 > server before you deliver the order. [Security model](docs/security.md) explains what the
 > package does on its side and why it is not enough on its own.
 

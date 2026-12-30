@@ -140,7 +140,7 @@ describe('the issuer’s check', () => {
 });
 
 describe('what may hold the wallet’s page', () => {
-  it('lets the shop’s own page and PayLink’s hold it', () => {
+  it('lets the shop’s own page and GetPayIn’s hold it', () => {
     const { surface } = buildSurface();
 
     expect(surface.mayNavigateTo(`${PAGE}#paylink-charging`, true)).toBe(true);

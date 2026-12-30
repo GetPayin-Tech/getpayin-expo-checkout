@@ -56,7 +56,7 @@ https://shop.example.com/paylink-fields.html
 
 Two rules, and both fail quietly if you break them:
 
-- **It must be the registered origin.** Not a different subdomain, not a tunnel you forgot
+- **It must be the registered origin.** Not a different subdomain, not a temporary address you forgot
   to register. The gateway refuses to render into an origin it does not know.
 - **It must be HTTPS.** A plain-HTTP page cannot host the fields at all.
 
@@ -406,10 +406,9 @@ is running is refused too.
 ## Asking for a billing address
 
 Off by default. The gateway renders the card number and the security code and nothing
-else, so without an address the charge goes out against your company's placeholder, and
-the issuer's address check is matched against that.
+else, so without an address the issuer has no billing address to check.
 
-Turn it on where your company collects one:
+Turn it on where you collect one:
 
 ```ts
 await GetPayInPaymentSheet.show({

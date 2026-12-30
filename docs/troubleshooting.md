@@ -147,7 +147,7 @@ period. Check that the return scheme matches in all three places, as above. Your
 ## A result came back as `not_paid` with a message about a different invoice
 
 `expectedInvoiceId` did its job: the return link named an invoice other than the one this
-checkout was opened for. Either something forged the link, or your code passed the wrong
+checkout was opened for. Either the link did not come from this checkout, or your code passed the wrong
 `expectedInvoiceId`. Check which invoice your server actually created.
 
 ## The checkout never ends, or ends as `outcome_unknown`, after the payer paid

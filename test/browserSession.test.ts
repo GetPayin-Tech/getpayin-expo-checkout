@@ -178,7 +178,7 @@ describe('runBrowserCheckout', () => {
   it('refuses a return link naming an invoice other than the one opened', async () => {
     browser.openAuthSessionAsync.mockResolvedValue({
       type: 'success',
-      url: `${RETURN_URL}?success=1&invoice_id=INV-ATTACKER`,
+      url: `${RETURN_URL}?success=1&invoice_id=INV-OTHER`,
     });
 
     await expect(

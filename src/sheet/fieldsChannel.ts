@@ -44,7 +44,7 @@ export interface StartAnswer {
  * Flutter reads that answer from the script's own value. A React Native web view runs a
  * script and reports nothing back, so the answer is posted on the same channel the page's
  * events arrive on and read by {@link readStartAnswer}. An address that served some other
- * page — an error page, a development tunnel's own page — answers `false`, and a page that
+ * page — an error page, a development proxy page — answers `false`, and a page that
  * did not load is not one the payer can be left in front of.
  *
  * It carries the key the page was handed, for the same reason every page event does: the

@@ -26,10 +26,9 @@ export interface PaymentSheetConfiguration {
   /**
    * Whether the payer is asked for the address their card is billed to.
    *
-   * Off by default, and worth turning on only where the company collects one: the gateway
+   * Off by default, and worth turning on only where you collect one: the gateway
    * renders the card number and the security code and nothing else, so without an address
-   * the charge goes out against the company's placeholder and the issuer's address check
-   * is matched against that. Turning it on adds a name row to the card box as well, since
+   * the issuer has no billing address to check. Turning it on adds a name row to the card box as well, since
    * the gateway ignores an address that does not carry one.
    */
   readonly collectBillingAddress?: boolean;

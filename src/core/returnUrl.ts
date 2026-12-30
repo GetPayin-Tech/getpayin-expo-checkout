@@ -176,8 +176,8 @@ function unreadableResult(url: string): CheckoutResult {
  * Refuses a `paid` whose `invoice_status` is not `PAID`.
  *
  * Only a downgrade, never an upgrade: a `success=0` carrying `invoice_status=PAID` stays
- * `not_paid`. A link with no `invoice_status` at all is left as it was, so a backend that
- * stops sending the field does not turn every payment into a failure.
+ * `not_paid`. A link with no `invoice_status` at all is left as it was, so a change that
+ * stops GetPayIn sending the field does not turn every payment into a failure.
  */
 function bindToInvoiceStatus(result: CheckoutResult): CheckoutResult {
   if (result.status !== CheckoutStatus.Paid || result.invoiceStatus === undefined) {
@@ -307,7 +307,7 @@ export function returnStateMatches(url: string, expectedReturnState?: string): b
  * Whether a return link can be the answer of a checkout bound to `expectedInvoiceId`.
  *
  * A link reaches a checkout whether it is that checkout's or not: a late one from an
- * earlier checkout, or a made-up one. Bound to an invoice, a link naming another invoice,
+ * earlier checkout, or one from another app. Bound to an invoice, a link naming another invoice,
  * or none, is not this checkout answering, paid or not. Taken, it would end the checkout
  * the payer is still in with a decline or `wrong_invoice` while the real payment may yet
  * finish, so every checkout passes over it and goes on waiting for its own. Unbound, every

@@ -104,7 +104,7 @@ describe('createNavigationHandler', () => {
       expectedInvoiceId: 'INV-REAL',
     });
 
-    expect(navigate('myapp://payment-return?success=1&invoice_id=INV-ATTACKER')).toBe(false);
+    expect(navigate('myapp://payment-return?success=1&invoice_id=INV-OTHER')).toBe(false);
 
     expect(onComplete).not.toHaveBeenCalled();
     expect(onPassedOver).toHaveBeenCalledTimes(1);
@@ -113,7 +113,7 @@ describe('createNavigationHandler', () => {
   it('still answers the link it was waiting for after passing one over', () => {
     const { navigate, onComplete } = buildHandler({ expectedInvoiceId: 'INV-REAL' });
 
-    navigate('myapp://payment-return?success=1&invoice_id=INV-ATTACKER');
+    navigate('myapp://payment-return?success=1&invoice_id=INV-OTHER');
     navigate('myapp://payment-return?success=1&invoice_id=INV-REAL');
 
     expect(onComplete).toHaveBeenCalledTimes(1);

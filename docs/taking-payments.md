@@ -229,8 +229,8 @@ Names must match exactly, values are taken as sent, and the link is reported as
 `not_paid` with `code: 'unreadable_return_link'` when it repeats **any** field or carries a
 name only a looser reader would take for one of those six (`Success`, `invoiceId`,
 `%73uccess`). Nothing else on the link is read, so a field GetPayIn does not send, such as
-`status=paid`, cannot change the outcome. A forged link can still say `success=1`, which is
-why your server confirms the payment.
+`status=paid`, cannot change the outcome. A link can still say `success=1` without a payment behind
+it, which is why your server confirms the payment.
 
 ### Which fields are signed
 

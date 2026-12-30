@@ -63,9 +63,9 @@ describe('buildFieldsPageHtml', () => {
   });
 
   it('writes an address with no web origin in as it stands', () => {
-    const html = buildFieldsPageHtml({ sdkUrl: '<YOUR-PAYLINK-HOST>/sdk/paylink-fields-v1.js' });
+    const html = buildFieldsPageHtml({ sdkUrl: '<YOUR-GETPAYIN-HOST>/sdk/paylink-fields-v1.js' });
 
-    expect(html).toContain('var KNOWN_SDKS = ["<YOUR-PAYLINK-HOST>/sdk/paylink-fields-v1.js"];');
+    expect(html).toContain('var KNOWN_SDKS = ["<YOUR-GETPAYIN-HOST>/sdk/paylink-fields-v1.js"];');
   });
 
   it('adds no script of its own beyond the one it is built around', () => {
@@ -108,7 +108,7 @@ describe('the copy at docs/paylink-fields.html', () => {
     const committed = readFileSync('docs/paylink-fields.html', 'utf8');
 
     expect(committed).toBe(
-      buildFieldsPageHtml({ sdkUrl: '<YOUR-PAYLINK-HOST>/sdk/paylink-fields-v1.js' }),
+      buildFieldsPageHtml({ sdkUrl: '<YOUR-GETPAYIN-HOST>/sdk/paylink-fields-v1.js' }),
     );
   });
 });

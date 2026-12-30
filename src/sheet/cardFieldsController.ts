@@ -286,7 +286,7 @@ export class CardFieldsController {
   /**
    * Fails the box as one that cannot run when its page did not load, or is gone.
    *
-   * Offline, the site down, a tunnel's own page answering in its place, or a page that
+   * Offline, the site down, another page answering in its place, or a page that
    * loaded and then failed when it loaded again: the box would sit empty, with nothing to
    * say why. Not while a charge is out, which is held for its answer whatever the page
    * does. Before that, nothing was charged.

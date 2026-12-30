@@ -23,7 +23,7 @@ export type CheckoutStatusName = (typeof CheckoutStatus)[keyof typeof CheckoutSt
  *
  * `unreadable_return_link` means the link's own fields could not be read: a genuine
  * decline carries no code at all, so the two are told apart by this rather than by text.
- * It is the one to alert on — it means the backend and this reader disagree about the
+ * It is the one to alert on — it means GetPayIn and this reader disagree about the
  * shape of the link. `wrong_invoice` means the link named another invoice. The payer may
  * well have paid in both cases, so neither is a reason to ask for payment again before the
  * invoice has been checked on your server.

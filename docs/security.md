@@ -14,18 +14,13 @@ report a vulnerability, see [`SECURITY.md`](../SECURITY.md).
    in principle.
 3. **No storage.** The package persists nothing.
 
-## The return link is attacker-controllable
+## Treat the return link as a hint
 
 This is the important one.
 
 Your app's return scheme is declared in your `Info.plist` and your `AndroidManifest.xml`.
-It is public. **Anything on the phone can open your app with it**: a link in a web page,
-an SMS, a QR code, or `startActivity` from any other installed app, carrying whatever
-query it likes:
-
-```text
-myapp://payment-return?success=1&invoice_id=whatever-the-attacker-wants
-```
+It is public, and any app, web page, SMS or QR code on the phone can open your app with it.
+The query on the link is not proof of anything.
 
 So `status: 'paid'` means "the link said so", not "the money moved".
 
@@ -35,9 +30,9 @@ So `status: 'paid'` means "the link said so", not "the money moved".
    recognise becomes `not_paid`, with a message saying so. No code path turns absent or
    unknown input into `paid`.
 2. **The launch link never settles a later checkout.** `getInitialURL()` keeps returning
-   the link that started the app for the whole life of the process. A forged link that
+   the link that started the app for the whole life of the process. A link that
    cold-starts your app is taken out of circulation before any checkout can read it, so it
-   cannot become the result of the next payment the payer starts. Values pulled from
+   never becomes the result of the next payment the payer starts. Values pulled from
    `getInitialURL()` are consumed once per process for the same reason; links pushed by the
    `url` event are not, because the system delivers each of those once as it happens.
 3. **`expectedInvoiceId` binds the link to the checkout.** With it set, a `paid` link
@@ -99,10 +94,7 @@ bank-app step needs. A link nothing on the phone can open is reported through
 
 **Why a frame inside the page gets less.** A navigation the page did not ask for itself can
 only ever `load` ordinary web content. It never ends the checkout and never reaches another
-app. A 3-D Secure page knows the real invoice id, so an `<iframe>` pointing itself at
-`myapp://payment-return?success=1&invoice_id=<the real one>` would otherwise report a
-payment that was never made, and `expectedInvoiceId` would not catch it, because the
-invoice id is genuine.
+app. A frame cannot end the checkout, even with the right invoice id.
 
 This holds on iOS only. On Android, `react-native-webview` does not say whether a frame or
 the page asked for a navigation, so the package treats every Android navigation as the
@@ -126,10 +118,7 @@ refused outright when it repeats any field, or carries a name only a looser read
 take for one of those (`Success`, `invoiceId`, `%73uccess`).
 
 That keeps this reader and a server checking the link's `signature` from ever reading
-different values out of one link. A reader that folded case or took the first copy of a
-field could report invoice B as paid from a link whose signature is genuine for invoice A:
-`?invoiceId=5001&success=1&invoice_id=4000` is a real signed link for 4000 that a looser
-reader calls 5001.
+different values out of one link.
 
 A refused link is `not_paid` with `code: 'unreadable_return_link'`. A genuine decline
 carries no code, which is how the two are told apart. The link's own message would not,

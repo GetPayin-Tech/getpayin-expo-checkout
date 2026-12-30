@@ -34,7 +34,7 @@ holds no secret, signs nothing and stores nothing.
    checkout, inside CyberSource's own frames. The package adds no script to that page, so
    it has no way to read them.
 3. **The result is not an authorisation.** `status: 'paid'` reports what the return link
-   claimed. Anyone can open an app with a made-up return link, so your server must
+   claimed. Any app can open yours with a return link of its own, so your server must
    confirm the `invoice.paid` webhook before fulfilling an order. The package reports an
    unreadable return link as `not_paid` for this reason, and will never upgrade an
    ambiguous result to `paid`.

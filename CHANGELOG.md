@@ -282,8 +282,8 @@ The return link is a public app scheme that anything on the phone can invoke. Th
 following are built in; none of them replaces confirming the `invoice.paid` webhook on
 your server. See [`docs/security.md`](docs/security.md).
 
-- The link the app was launched with never settles a checkout opened afterwards. A forged
-  link that cold-starts the app is taken out of circulation before any checkout can read
+- The link the app was launched with never settles a checkout opened afterwards. A link
+  that cold-starts the app is taken out of circulation before any checkout can read
   it. Values pulled from `getInitialURL()` are consumed once per process; links pushed by
   the `url` event are not, so a second genuine checkout still works when its return link
   is byte-identical to the first.

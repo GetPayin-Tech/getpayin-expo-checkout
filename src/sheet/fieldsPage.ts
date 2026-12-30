@@ -154,7 +154,7 @@ export interface FieldsPageOptions {
  * header. The wallet surface has no channel (a web view the host has scripted cannot show
  * Apple Pay), so there the token arrives in the fragment, which browsers do not send.
  *
- * Everything it does, it does through PayLink: the SDK comes from `sdkUrl`, the capture
+ * Everything it does, it does through GetPayIn: the SDK comes from `sdkUrl`, the capture
  * context, payer authentication and the charge are GetPayIn's endpoints, and the card
  * iframes are the gateway's own. Nothing here talks to a gateway directly.
  */
@@ -405,15 +405,15 @@ export function buildFieldsPageHtml(options: FieldsPageOptions): string {
   }
 
   /**
-   * Loads GetPayIn's SDK, from wherever this payment's GetPayIn serves it.
+   * Loads GetPayIn's SDK, from wherever this payment's GetPayIn environment serves it.
    *
    * Fetched rather than written into the page because the page is hosted once and a payment
-   * knows which GetPayIn it belongs to: a page pinned to one environment, paid with a token
-   * minted on another, fails with an error naming the wrong system. The host says which,
+   * knows which GetPayIn environment it belongs to: a page pinned to one environment, paid
+   * with a token minted on another, fails with an error naming the wrong system. The host says which,
    * and the address it came from is the one that minted the token.
    *
-   * Your Content Security Policy has to allow script from every GetPayIn you take payments
-   * on. One load per page: a second call waits on the first.
+   * Your Content Security Policy has to allow script from every GetPayIn environment you
+   * take payments on. One load per page: a second call waits on the first.
    */
   function loadSdk(url) {
     if (loading) { return loading; }
@@ -437,8 +437,8 @@ export function buildFieldsPageHtml(options: FieldsPageOptions): string {
   /**
    * The SDK address a link names, when it is one this page was made for, or null.
    *
-   * Anyone can send a payer a link to this page, and a script loaded from it runs as your
-   * site. Compared by origin and path, so a query the GetPayIn adds does not matter.
+   * A script loaded here runs as your site, so only an address this page was made for is
+   * loaded. Compared by origin and path, so a query GetPayIn adds does not matter.
    */
   function knownSdk(url) {
     try {

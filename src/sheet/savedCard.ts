@@ -100,8 +100,7 @@ export function hasCardExpired(card: SavedCard, now = new Date()): boolean {
 /**
  * A wallet the sheet can offer.
  *
- * One per payment: a charge is booked under the first wallet its capture context offered,
- * not the one the payer picked, so GetPayIn refuses a context that carries two.
+ * One per payment: GetPayIn refuses a payment that offers more than one wallet.
  */
 export const PaymentWallet = {
   /** Apple Pay. Needs your origin verified with Apple before it renders. */

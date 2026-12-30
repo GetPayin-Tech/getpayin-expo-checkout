@@ -43,8 +43,8 @@ export const GetPayInCheckout = {
   /**
    * Presents `checkoutUrl` and resolves once the checkout ends.
    *
-   * The result reports what the return link said. It is not proof of payment — anyone can
-   * open an app with a made-up return link — so confirm the `invoice.paid` webhook on your
+   * The result reports what the return link said. It is not proof of payment — any app can
+   * open yours with a return link of its own, so confirm the `invoice.paid` webhook on your
    * server before you deliver the order.
    *
    * @throws {GetPayInConfigError} when `checkoutUrl` or `options.returnUrl` is unusable, or

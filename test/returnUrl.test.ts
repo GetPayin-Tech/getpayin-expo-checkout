@@ -155,7 +155,7 @@ describe('readCheckoutResult', () => {
   /**
    * GetPayIn's bridge always sends a message, so without a code of its own an unreadable
    * link would arrive looking exactly like a genuine decline — and nothing would be left
-   * to alert on when the backend and this reader stop agreeing about the link's shape.
+   * to alert on when GetPayIn and this reader stop agreeing about the link's shape.
    */
   it('marks an unreadable link with a code a genuine decline does not carry', () => {
     const unreadable = readCheckoutResult(
@@ -187,7 +187,7 @@ describe('readCheckoutResult', () => {
 
   it.each([
     ['a repeated signature, which is what a server disambiguates on', 'signature=a&signature=b'],
-    ['a repeated field GetPayIn adds later', 'auth_code=1&auth_code=2'],
+    ['a repeated field GetPayIn adds later', 'extra=1&extra=2'],
   ])('treats a link that repeats %s as unreadable', (_label, extra) => {
     const result = readCheckoutResult(`myapp://payment-return?success=1&invoice_id=4512&${extra}`);
 

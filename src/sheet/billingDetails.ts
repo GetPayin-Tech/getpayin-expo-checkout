@@ -2,9 +2,8 @@
  * The address a card is billed to, as the payer typed it.
  *
  * The gateway renders the card number and the security code and nothing else, so the token
- * it mints carries no address at all. Without this the charge goes out against the
- * placeholder address configured on the company, and that is what the issuer's address
- * check is matched against — for a payer who is sitting right there able to answer.
+ * it mints carries no address at all. Without this the issuer has no billing
+ * address to check, for a payer who is sitting right there able to answer.
  *
  * Held as one value rather than six fields on the sheet because it travels as one: the
  * same address goes on the 3-D Secure enrolment and on the charge, and the two disagreeing
@@ -30,7 +29,7 @@ export interface BillingDetails {
   readonly postalCode?: string;
 }
 
-/** A billing address under the names PayLink's SDK reads it by. */
+/** A billing address under the names GetPayIn's SDK reads it by. */
 export interface BillingWire {
   readonly firstName?: string;
   readonly lastName?: string;
@@ -67,12 +66,11 @@ function namesOf(name: string | undefined): readonly [string, string] | undefine
 }
 
 /**
- * This address under the names PayLink's SDK reads it by.
+ * This address under the names GetPayIn's SDK reads it by.
  *
  * Empty when the name is not two names: the charge ignores a block without both, so
  * sending half of one would put an address on the wire that no authorization ever sees.
- * Everything else is left out when the payer left it out, so the company's own fallbacks
- * still apply field by field.
+ * Everything else is left out when the payer left it out, so a field the payer skipped is simply not sent.
  */
 export function billingToWire(billing: BillingDetails): BillingWire {
   const names = namesOf(billing.name);

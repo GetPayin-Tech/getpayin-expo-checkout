@@ -27,10 +27,10 @@ export type CardSaveStatusName = (typeof CardSaveStatus)[keyof typeof CardSaveSt
  * runs against is *meant* to end unpaid, and reading it with the payment rules would report
  * every successful save as a failure.
  *
- * This is still only a report of what the return link said. **The token is never on it**:
- * the app-return bridge carries `success`, `invoice_id`, `invoice_status`, `message` and
- * `signature`, and nothing else. The card token reaches you on the `card_token.created`
- * webhook, which is also what tells you the save is real.
+ * This is still only a report of what the return link said. **The token is not part of the result**:
+ * GetPayIn's return link is read for `success`, `invoice_id`, `invoice_status`, `message`
+ * and `signature`. The card token reaches you on the `card_token.created` webhook, which is
+ * also what tells you the save is real.
  */
 export interface CardSaveResult {
   /** How the save ended. */

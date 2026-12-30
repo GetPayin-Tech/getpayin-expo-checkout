@@ -21,7 +21,7 @@ deep-link sources are treated differently. Changing anything in `src/core`,
 `src/webview` or `src/sessions` without reading it is how a silent payment bug gets in.
 
 [`docs/security.md`](docs/security.md) explains the threat model the code is written
-against, above all that the return link is attacker-controllable.
+against, above all that the return link is only a hint, never proof of payment.
 
 ## Things that must never change
 
