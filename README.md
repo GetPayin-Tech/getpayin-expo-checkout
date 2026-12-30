@@ -50,16 +50,18 @@ Then take a payment:
 import { GetPayInCheckout } from '@getpayin/expo-checkout';
 
 // Your server calls POST /api/integration/init and sends back checkout_url.
-const { checkoutUrl, invoiceId } = await myApi.createPayment(order);
+const { checkoutUrl, invoiceId, returnState } = await myApi.createPayment(order);
 
 const result = await GetPayInCheckout.open(checkoutUrl, {
   returnUrl: 'myapp://payment-return', // must match your Mobile App Return Scheme
   expectedInvoiceId: invoiceId, // ties the result to this checkout; pass it whenever you have one
+  expectedReturnState: returnState, // the return_state your server sent on /init
   googlePayInApp: false, // set true only after Google approves your app
 });
 
 if (result.status === 'paid') {
-  await myApi.confirmPayment(result.invoiceId);
+  // Confirm the order on your server with the invoice id your server created.
+  await myApi.confirmPayment(invoiceId);
 }
 ```
 
@@ -67,9 +69,9 @@ if (result.status === 'paid') {
 than passing `null` or an empty value, which are refused with `GetPayInConfigError`. Taken
 as "not given" they would accept a paid link for any invoice. A `not_paid` the package
 decided for itself carries a `code`, which a genuine decline does not; see
-[Taking payments](docs/taking-payments.md#code-on-a-not_paid). Pass `expectedReturnState`
-as well, with the `return_state` your server sent on `/init`, to have the app refuse a
-link it did not ask for; see
+[Taking payments](docs/taking-payments.md#code-on-a-not_paid). `expectedReturnState` is
+the `return_state` your server sent on `/init`; it has the app pass over a link it did not
+ask for. See
 [Refusing a link your app did not ask for](docs/taking-payments.md#refusing-a-link-your-app-did-not-ask-for).
 
 > **The result in the app is not proof of payment.** Your return scheme is public, so

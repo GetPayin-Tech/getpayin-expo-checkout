@@ -20,17 +20,19 @@ report of what the return link said.
 import { GetPayInCheckout } from '@getpayin/expo-checkout';
 
 async function pay(order) {
-  const { checkoutUrl, invoiceId } = await myApi.createPayment(order);
+  const { checkoutUrl, invoiceId, returnState } = await myApi.createPayment(order);
 
   const result = await GetPayInCheckout.open(checkoutUrl, {
     returnUrl: 'myapp://payment-return',
     expectedInvoiceId: invoiceId,
+    expectedReturnState: returnState, // the return_state your server sent on /init
     googlePayInApp: false,
   });
 
   switch (result.status) {
     case 'paid':
-      await myApi.confirmPayment(result.invoiceId);
+      // Confirm with the invoice id your server created, not the one in the result.
+      await myApi.confirmPayment(invoiceId);
       break;
     case 'not_paid':
       // A code means the package refused the link, not that the card was declined: the

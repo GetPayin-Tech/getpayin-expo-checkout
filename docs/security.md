@@ -29,15 +29,19 @@ So `status: 'paid'` means "the link said so", not "the money moved".
 1. **An unreadable status is never upgraded.** A link whose status the reader does not
    recognise becomes `not_paid`, with a message saying so. No code path turns absent or
    unknown input into `paid`.
-2. **The launch link never settles a later checkout.** `getInitialURL()` keeps returning
-   the link that started the app for the whole life of the process. A link that
-   cold-starts your app is taken out of circulation before any checkout can read it, so it
-   never becomes the result of the next payment the payer starts. Values pulled from
-   `getInitialURL()` are consumed once per process for the same reason; links pushed by the
-   `url` event are not, because the system delivers each of those once as it happens.
-3. **`expectedInvoiceId` binds the link to the checkout.** With it set, a `paid` link
-   naming a different invoice, or naming none at all, is reported as `not_paid`. **Pass
-   it whenever you have it.** Without it the package has nothing to tie the link to.
+2. **The launch link is not read as a result.** `getInitialURL()` keeps returning the link
+   that started the app for the whole life of the process. When a checkout starts watching
+   for its return link, the link the app was opened with is marked as used, and only a link
+   that arrives while the checkout is open is read. A link that cold-starts your app is set
+   aside the same way, before any checkout starts.
+3. **`expectedInvoiceId` binds the link to the checkout.** With it set, a return link
+   naming a different invoice, or naming none at all, is passed over: the checkout keeps
+   waiting for the link that names its own invoice. If the payer closes the checkout after
+   a link was passed over, the result is `not_paid` with `outcome_unknown`, not `cancelled`.
+   A paid result that comes after a passed-over link that said `success=1` is reported as
+   `not_paid` with `outcome_unknown` too. **Pass `expectedInvoiceId` whenever you have
+   it.** Without it, and with no invoice in the checkout URL, the package has nothing to
+   tie the link to.
 4. **One checkout at a time**, so a second cannot be stacked over a live one.
 5. **A result is delivered once.** The return link can arrive from a web view navigation, a
    deep-link event and a recreated activity at the same moment; every settle after the
@@ -105,10 +109,16 @@ deliver.
 The reason this matters: a 3-D Secure page is hosted by the **issuer**, not by GetPayIn.
 The page driving these navigations is not one this package controls.
 
-**Why nothing is injected.** WebKit turns Apple Pay off on any page the host app has added
-scripts to. So there is no `injectedJavaScript`, no `injectedJavaScriptBeforeContentLoaded`
-and no `onMessage` anywhere, not even for diagnostics, and not on Android either. The
-build fails if one appears.
+**Why nothing is injected into the checkout.** WebKit turns Apple Pay off on any page the
+host app has added scripts to. So the hosted checkout view has no `injectedJavaScript`, no
+`injectedJavaScriptBeforeContentLoaded` and no `onMessage`, not even for diagnostics, and
+not on Android either. The build fails if one appears there.
+
+**The card box is a separate view.** The card box in the payment sheet shows no wallet, so
+it does exchange messages with its page. The box sends each command with a key it made for
+that page, and the page puts the same key on every message it sends back. The box also
+reads a charge's answer only while it is waiting for one, with the code that charge was sent
+with. The wallet button is an unscripted view of its own.
 
 ## Reading the return link
 

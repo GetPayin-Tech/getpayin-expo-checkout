@@ -60,7 +60,19 @@ Two rules, and both fail quietly if you break them:
   to register. The gateway refuses to render into an origin it does not know.
 - **It must be HTTPS.** A plain-HTTP page cannot host the fields at all.
 
-Do not edit the page's script. Style it as you like.
+The page needs your GetPayIn host, so it can load GetPayIn's SDK. Build the page with
+`buildFieldsPageHtml({ sdkUrl })`, where `sdkUrl` is the `sdk_url` your server gets from
+`/init`:
+
+```ts
+import { buildFieldsPageHtml } from '@getpayin/expo-checkout';
+
+const html = buildFieldsPageHtml({ sdkUrl: 'https://pay.getpayin.com/sdk/paylink-fields-v1.js' });
+```
+
+Or, if you copy `paylink-fields.html`, replace both `<YOUR-GETPAYIN-HOST>` placeholders in
+it with your GetPayIn host, for example `https://pay.getpayin.com`. Leave the rest of the
+page's script as it is. Style the page as you like.
 
 ## 2. Create the payment \[your server\]
 
@@ -169,7 +181,8 @@ code you already have for reading one still applies.
 ```tsx
 switch (result.status) {
   case 'paid':
-    await myApi.confirmPayment(result.invoiceId);
+    // Confirm with the invoice id your server created, not the one in the result.
+    await myApi.confirmPayment(session.invoiceId);
     break;
 
   case 'not_paid':
