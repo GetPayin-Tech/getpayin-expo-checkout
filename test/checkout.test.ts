@@ -23,6 +23,7 @@ vi.mock('react-native', () => ({ Platform: platform }));
 
 vi.mock('expo-web-browser', () => browser);
 
+vi.mock('expo-constants', () => ({ default: { expoConfig: null } }));
 vi.mock('expo-linking', () => ({
   addEventListener: () => ({ remove: () => {} }),
   getInitialURL: () => Promise.resolve(null),
@@ -192,8 +193,31 @@ describe('GetPayInCheckout.open', () => {
   });
 });
 
+describe('GetPayInCheckout.open with an expected return state', () => {
+  it('refuses a state the server would never have accepted', async () => {
+    await expect(
+      GetPayInCheckout.open(CHECKOUT_URL, { returnUrl: RETURN_URL, expectedReturnState: 'a b' }),
+    ).rejects.toBeInstanceOf(GetPayInConfigError);
+  });
+
+  it('hands the state to the presenter', async () => {
+    registerPresenter(presenter);
+
+    await GetPayInCheckout.open(CHECKOUT_URL, {
+      returnUrl: RETURN_URL,
+      expectedReturnState: 'right_one',
+    });
+
+    expect(presenter).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: expect.objectContaining({ expectedReturnState: 'right_one' }),
+      }),
+    );
+  });
+});
+
 describe('GetPayInCheckout.saveCard', () => {
-  /*
+  /**
    * A verification is presented exactly as a checkout is; only what its result means
    * differs. The invoice is meant to end unpaid, so an unpaid one is still a save.
    */
@@ -215,7 +239,7 @@ describe('GetPayInCheckout.saveCard', () => {
     expect(save.verificationStatus).toBe('VOIDED');
   });
 
-  /* The tokenization URL names the run's own invoice, so the app need not repeat it. */
+  /** The tokenization URL names the run's own invoice, so the app need not repeat it. */
   it('binds to the verification the tokenization URL names', async () => {
     registerPresenter(
       (presenter = vi.fn(async () => ({
@@ -231,6 +255,18 @@ describe('GetPayInCheckout.saveCard', () => {
 
     expect(save.status).toBe(CardSaveStatus.NotSaved);
     expect(save.code).toBe(CheckoutResultCode.WrongInvoice);
+  });
+
+  it('refuses an expected return state before opening, as a card save never carries one', async () => {
+    registerPresenter((presenter = vi.fn()));
+
+    await expect(
+      GetPayInCheckout.saveCard('https://pay.getpayin.com/tokenize/abc?invoice_id=4512', {
+        returnUrl: RETURN_URL,
+        expectedReturnState: 'right_one',
+      } as never),
+    ).rejects.toBeInstanceOf(GetPayInConfigError);
+    expect(presenter).not.toHaveBeenCalled();
   });
 
   it('refuses a tokenization URL the package would refuse as a checkout', async () => {

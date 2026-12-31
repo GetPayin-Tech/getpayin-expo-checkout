@@ -77,7 +77,7 @@ function newCode(): string {
 }
 
 /**
- * The card box: PayLink's card fields, inside the page the integrator hosts.
+ * The card box: GetPayIn's card fields, inside the page the integrator hosts.
  *
  * The number and the security code are rendered by the gateway and nothing else on the
  * sheet is, so this is the one web view the sheet owns. Scripting it is deliberate and
@@ -86,18 +86,34 @@ function newCode(): string {
  *
  * Every decision is the controller's; this only hands it what the web view reports and
  * runs what it asks for.
+ *
+ * The loaded flag is true once the page has finished loading, which an HTTP error is read
+ * against. The latest ref holds everything the controller reads when it is called, rather
+ * than when it is built.
+ *
+ * One controller is built per payment, once the view is there to run its commands in. It is
+ * keyed to the session and the page, so a sheet handed another payment builds another box
+ * rather than driving this one.
+ *
+ * A resource error is the box failing only when the page itself failed. A load the web view
+ * stopped because another replaced it is not a failure: the SDK frames the issuer's 3-D
+ * Secure step here, and one of its redirects replacing another would otherwise read as the
+ * card page going away mid-payment.
+ *
+ * An HTTP error is one the page makes for every request it sends. Only one carrying the
+ * page's own address, or, where the platform names none, one before the page has ever
+ * finished, is the page refusing to load. The gateway's own frames answer for themselves.
  */
 export function CardBox(props: CardBoxProps): React.JSX.Element {
   const { session, pageUrl, collectsBilling, keepsTheCard } = props;
   const { pageHeaders, sheetStyle, strings, height, onChange, onReady, ...options } = props;
   const view = useRef<CardPageHandle>(null);
 
-  /** True once the page has finished loading, which an HTTP error is read against. */
   const loaded = useRef(false);
+  const address = useRef<string | undefined>(undefined);
   const box = useRef<CardFieldsController>(null);
   const [pageKey] = useState(newCode);
 
-  /* Everything the controller reads when it is called, rather than when it is built. */
   const latest = useRef({ ...options, sheetStyle, strings, onChange, onReady });
 
   useEffect(() => {
@@ -106,11 +122,6 @@ export function CardBox(props: CardBoxProps): React.JSX.Element {
 
   const platformProps = useMemo(() => buildCheckoutWebViewProps(Platform.OS), []);
 
-  /*
-   * One controller per payment, built once the view is there to run its commands in. It
-   * is keyed to the session and the page, so a sheet handed another payment builds
-   * another box rather than driving this one.
-   */
   useEffect(() => {
     const words = sheetStrings(latest.current.strings);
     const controller = new CardFieldsController(
@@ -150,6 +161,7 @@ export function CardBox(props: CardBoxProps): React.JSX.Element {
 
           return true;
         },
+        address: () => address.current,
       },
     );
 
@@ -175,18 +187,16 @@ export function CardBox(props: CardBoxProps): React.JSX.Element {
 
   const handleLoadStart = useCallback(() => box.current?.pageLoading(), []);
 
-  const handleLoadEnd = useCallback(() => {
+  const handleLoadEnd = useCallback((event: { nativeEvent: { url?: string } }) => {
     loaded.current = true;
+    address.current = event.nativeEvent.url ?? address.current;
     box.current?.pageFinished();
   }, []);
 
-  /**
-   * A resource error, which is the box failing only when the page itself failed.
-   *
-   * A load the web view stopped because another replaced it is not a failure: the SDK
-   * frames the issuer's 3-D Secure step here, and one of its redirects replacing another
-   * would otherwise read as the card page going away mid-payment.
-   */
+  const handleNavigationState = useCallback((state: { url?: string }) => {
+    address.current = state.url ?? address.current;
+  }, []);
+
   const handleError = useCallback((event: LoadErrorEvent) => {
     if (isInterruptedLoad(event.nativeEvent.code)) {
       return;
@@ -195,13 +205,6 @@ export function CardBox(props: CardBoxProps): React.JSX.Element {
     box.current?.pageNotLoaded('The card page could not be loaded.');
   }, []);
 
-  /**
-   * An HTTP error, which the page makes one of for every request it sends.
-   *
-   * Only one carrying the page's own address — or, where the platform names none, one
-   * before the page has ever finished — is the page refusing to load. The gateway's own
-   * frames answer for themselves.
-   */
   const handleHttpError = useCallback(
     (event: HttpErrorEvent) => {
       const failedUrl = event.nativeEvent.url;
@@ -235,6 +238,7 @@ export function CardBox(props: CardBoxProps): React.JSX.Element {
         onShouldStartLoadWithRequest={handleNavigation}
         onLoadStart={handleLoadStart}
         onLoadEnd={handleLoadEnd}
+        onNavigationStateChange={handleNavigationState}
         onError={handleError}
         onHttpError={handleHttpError}
         style={styles.page}

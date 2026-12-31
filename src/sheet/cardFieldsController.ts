@@ -9,6 +9,7 @@ import {
 } from './cardFieldsSnapshot';
 import type { CardFieldsSnapshot } from './cardFieldsSnapshot';
 import { readStartAnswer, startAnswerCommand } from './fieldsChannel';
+import { FIELDS_PAGE_VERSION, OUTDATED_PAGE_MESSAGE } from './fieldsPage';
 import {
   describeFieldsEvent,
   destroyCommand,
@@ -36,7 +37,17 @@ export interface CardPagePort {
    * a charge that was never sent must fail the box rather than leave it waiting.
    */
   readonly run: (script: string) => boolean;
+
+  /**
+   * The address the page is on now, or `undefined` when there is none to read.
+   *
+   * The box starts and charges only while this is on the session's origin, so a port that
+   * cannot say leaves the box in the state of a page that did not load.
+   */
+  readonly address: () => string | undefined;
 }
+
+const PAGE_NOT_LOADED = 'The card page could not be loaded.';
 
 /** What one card box needs to know about the payment it is taking. */
 export interface CardFieldsOptions {
@@ -93,13 +104,22 @@ export interface CardFieldsOptions {
  *
  * The box is a web view because the card number and security code have to be rendered by
  * the gateway, and nothing else on the sheet is. This owns the whole of that boundary: the
- * sheet asks it to pay, it answers with what PayLink said.
+ * sheet asks it to pay, it answers with what GetPayIn said.
  *
  * Scripting this web view is deliberate and safe, unlike the hosted checkout's: the page
  * here shows no wallet, and WebKit only turns Apple Pay off on a page the host has
  * scripted. The wallet lives on its own, unscripted surface for exactly that reason.
  */
 export class CardFieldsController {
+  /**
+   * Stores the options and the page port, and works out whether the page is served from the
+   * registered origin.
+   *
+   * A page the box refuses is reported on a later turn, not this one: this runs while the
+   * caller is still building the box, and a listener that reaches back for it would find half
+   * of one. Nothing can have reached the page by then either, so nothing is lost by letting
+   * the turn end.
+   */
   constructor(options: CardFieldsOptions, page: CardPagePort) {
     this.options = options;
     this.page = page;
@@ -107,11 +127,6 @@ export class CardFieldsController {
     this.refusesThePage = !sessionServesFrom(options.session, options.pageUrl);
 
     if (this.refusesThePage) {
-      /*
-       * On a later turn, not this one: this runs while the caller is still building the
-       * box, and a listener that reaches back for it would find half of one. Nothing can
-       * have reached the page by then either, so nothing is lost by letting the turn end.
-       */
       queueMicrotask(() => {
         this.reportWrongOrigin();
       });
@@ -178,7 +193,7 @@ export class CardFieldsController {
   /**
    * Charges the card in the box.
    *
-   * Does nothing while a charge is already running: PayLink refuses the second one with
+   * Does nothing while a charge is already running: GetPayIn refuses the second one with
    * `in_progress` anyway, and a payer who taps twice should not be told their payment
    * failed.
    */
@@ -188,6 +203,12 @@ export class CardFieldsController {
     }
 
     if (this.options.keepsTheCard === true && !hasConsent(this.current)) {
+      return;
+    }
+
+    if (!this.pageIsOnItsOrigin()) {
+      this.pageNotLoaded(PAGE_NOT_LOADED);
+
       return;
     }
 
@@ -210,9 +231,18 @@ export class CardFieldsController {
    * Every time, because a page that loads again has no fields until it is started, and a
    * box that skipped it would offer Pay on a page that can no longer take it. A page that
    * is already running ignores a second start.
+   *
+   * Only once the loaded page's address is on the session's origin. A page on any other
+   * address is not started, and the box fails as a page that did not load does.
    */
   pageFinished(): void {
     if (this.disposed || this.refusesThePage) {
+      return;
+    }
+
+    if (!this.pageIsOnItsOrigin()) {
+      this.pageNotLoaded(PAGE_NOT_LOADED);
+
       return;
     }
 
@@ -281,7 +311,7 @@ export class CardFieldsController {
   /**
    * Fails the box as one that cannot run when its page did not load, or is gone.
    *
-   * Offline, the site down, a tunnel's own page answering in its place, or a page that
+   * Offline, the site down, another page answering in its place, or a page that
    * loaded and then failed when it loaded again: the box would sit empty, with nothing to
    * say why. Not while a charge is out, which is held for its answer whatever the page
    * does. Before that, nothing was charged.
@@ -358,8 +388,20 @@ export class CardFieldsController {
       return;
     }
 
+    if (event.type === 'ready' && !pageIsCurrent(event.pageVersion)) {
+      this.reportOutdatedPage();
+
+      return;
+    }
+
     if (this.answersNoCharge(event)) {
       this.refuse(event, 'it answers no charge this box is waiting for');
+
+      return;
+    }
+
+    if (event.type === 'payment' && event.pending === undefined) {
+      this.reportUnreadableAnswer();
 
       return;
     }
@@ -425,6 +467,13 @@ export class CardFieldsController {
     return false;
   }
 
+  /** True when the page's current address is on the session's origin. */
+  private pageIsOnItsOrigin(): boolean {
+    const address = this.page.address();
+
+    return address !== undefined && sessionServesFrom(this.options.session, address);
+  }
+
   /** Runs a script in the page, failing the box when the page cannot be reached. */
   private runOrFail(script: string, message: string): void {
     let reached: boolean;
@@ -488,8 +537,11 @@ export class CardFieldsController {
    * charged. Its first message comes before the payer can pay, which is when this is
    * caught: a message without a key before the box is ready is that page, and nothing has
    * been charged yet. Once the box is ready, a message without the key is only refused.
+   *
+   * A page that posts its key but states no version, or a lower one, on `ready` is caught
+   * the same way, before the box is ready: it predates a message this package relies on.
    */
-  private reportOutdatedPage(): void {
+  private reportOutdatedPage(chargeSent = false): void {
     if (this.outdatedReported) {
       return;
     }
@@ -498,10 +550,23 @@ export class CardFieldsController {
     this.failHere({
       type: 'error',
       failure: FieldsFailure.PageOutdated,
-      message:
-        'The card fields page is older than this package. Host the paylink-fields.html ' +
-        'of the release the app depends on.',
+      message: OUTDATED_PAGE_MESSAGE,
+      ...(chargeSent ? { chargeSent: true } : {}),
     });
+  }
+
+  /**
+   * Fails the box when a charge it sent was answered by a page that cannot say whether the
+   * bank answered.
+   *
+   * Such an answer reads as a decline when the payment may still go through, so it is not
+   * passed on as one. The charge was sent, so the box marks it as started first, and the
+   * failure itself says so: the sheet settles it as unconfirmed rather than as nothing
+   * charged, whether or not it has drawn the box's new state yet.
+   */
+  private reportUnreadableAnswer(): void {
+    this.apply({ ...this.current, chargeStarted: true });
+    this.reportOutdatedPage(true);
   }
 
   private refuse(event: FieldsEvent, why: string): void {
@@ -553,4 +618,9 @@ export class CardFieldsController {
     this.apply(applyFieldsEvent(this.current, error));
     this.options.onFailure?.(error);
   }
+}
+
+/** Whether a page that stated `version` on `ready` speaks the protocol this package does. */
+function pageIsCurrent(version: number | undefined): boolean {
+  return version !== undefined && version >= FIELDS_PAGE_VERSION;
 }

@@ -1,6 +1,11 @@
 import { checkoutGuard } from './core/sessionGuard';
-import { assertCheckoutUrl, assertExpectedInvoiceId, assertReturnUrl } from './core/validate';
-import { invoiceBoundTo } from './core/returnUrl';
+import {
+  assertCheckoutUrl,
+  assertExpectedInvoiceId,
+  assertExpectedReturnState,
+  assertReturnUrl,
+} from './core/validate';
+import { invoiceBoundTo, invoiceBoundToSession } from './core/returnUrl';
 import { GetPayInProviderMissingError } from './errors';
 import { getSheetPresenter } from './sessions/registry';
 import { wasOpenedToKeepTheCard } from './sheet/fieldsSession';
@@ -23,25 +28,31 @@ const CARD_SAVE_NOT_ASKED =
  * The sheet is React Native — the wallet row, the saved cards, the pay button, every
  * label. Only the card number and security code are not, because they have to be rendered
  * by the gateway; they sit in a box on a page you host at your registered origin. Every
- * call behind it goes to PayLink.
+ * call behind it goes to GetPayIn.
  */
 export const GetPayInPaymentSheet = {
   /**
    * Presents the sheet and resolves once the payment ends.
    *
-   * The result is a report of what PayLink said, never proof of payment: confirm the
+   * The result is a report of what GetPayIn said, never proof of payment: confirm the
    * `payment.*` webhook on your server before you deliver anything.
    *
    * It holds the one-checkout-at-a-time guard while it is open, so a second sheet is
    * refused and `GetPayInCheckout.busy` is true.
    *
-   * @throws {GetPayInConfigError} when the return URL, the session's checkout URL or
-   *   `expectedInvoiceId` is unusable.
+   * A payment opened with `tokenize` keeps nothing unless the payer agrees on GetPayIn's
+   * own row, and that row is only drawn for a sheet told to keep the card. That is said
+   * through `onDiagnostic` rather than refused: the payment is a good one, and a sale is
+   * not worth failing over a card that was never asked for.
+   *
+   * @throws {GetPayInConfigError} when the return URL, the session's checkout URL,
+   *   `expectedInvoiceId` or `expectedReturnState` is unusable.
    * @throws {GetPayInProviderMissingError} when no `<GetPayInProvider>` is mounted.
    * @throws {GetPayInSessionBusyError} when another checkout is still open.
    */
   async show(configuration: PaymentSheetConfiguration): Promise<CheckoutResult> {
     assertExpectedInvoiceId(configuration.expectedInvoiceId);
+    assertExpectedReturnState(configuration.expectedReturnState);
     assertReturnUrl(configuration.returnUrl);
     assertCheckoutUrl(configuration.session.checkoutUrl);
 
@@ -51,18 +62,12 @@ export const GetPayInPaymentSheet = {
       throw new GetPayInProviderMissingError();
     }
 
-    /*
-     * A payment opened with `tokenize` keeps nothing unless the payer agrees on PayLink's
-     * own row, and that row is only drawn for a sheet told to keep the card. Said rather
-     * than refused: the payment is a good one, and a sale is not worth failing over a card
-     * that was never asked for.
-     */
     if (configuration.keepTheCard !== true && wasOpenedToKeepTheCard(configuration.session)) {
       configuration.onDiagnostic?.(CARD_SAVE_NOT_ASKED);
     }
 
     const bound = invoiceBoundTo(
-      configuration.expectedInvoiceId,
+      invoiceBoundToSession(configuration.expectedInvoiceId, configuration.session.invoiceId),
       configuration.session.checkoutUrl,
     );
 

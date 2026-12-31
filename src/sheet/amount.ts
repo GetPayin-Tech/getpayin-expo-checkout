@@ -78,23 +78,22 @@ function group(whole: string): string {
 /**
  * Writes `amountMinor` the way the payer expects to see it on a pay button.
  *
- * `amountMinor` is in hundredths whatever the currency, because that is how PayLink keeps
+ * `amountMinor` is in hundredths whatever the currency, because that is how GetPayIn keeps
  * and charges every amount: ¥2,500 is 250000 and 25 KWD is 2500. Only the way it is
  * written follows the currency, with that currency's usual decimals. It is the amount
  * after any conversion, which is the only one worth showing: it is what will actually be
  * charged. Hundredths that a no-decimal currency cannot write are shown rather than
  * rounded away. A currency with no symbol of its own is written with its code, which is
  * better than a wrong symbol.
+ *
+ * An amount no number can hold is an amount no button can show. Writing it out would put
+ * `$1e+.21` or `$N.aN` in front of the payer, so it is shown as nothing owed and the
+ * gateway's own answer decides what is really charged.
  */
 export function formatAmount(amountMinor: number, currency: string): string {
   const code = currency.trim().toUpperCase();
   const truncated = Math.trunc(amountMinor);
 
-  /*
-   * An amount no number can hold is an amount no button can show. Writing it out would
-   * put `$1e+.21` or `$N.aN` in front of the payer, so it is shown as nothing owed and
-   * the gateway's own answer decides what is really charged.
-   */
   const whole = Number.isSafeInteger(truncated) ? truncated : 0;
   const [value, decimals] = scaled(Math.abs(whole), decimalsFor(code));
   const sign = whole < 0 ? '-' : '';

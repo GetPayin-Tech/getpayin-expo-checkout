@@ -3,6 +3,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { WebViewNavigation } from 'react-native-webview';
 
+import { invoiceBoundToSession } from '../core/returnUrl';
 import type { CheckoutResult } from '../types';
 import { walletPageUrl } from '../sheet/fieldsPage';
 import type { PayLinkFieldsSession } from '../sheet/fieldsSession';
@@ -43,6 +44,9 @@ export interface WalletButtonProps {
   /** The invoice this payment is for, so a link naming another one is refused. */
   readonly expectedInvoiceId?: string | number;
 
+  /** The `return_state` a return link has to carry, so a link from elsewhere is refused. */
+  readonly expectedReturnState?: string;
+
   /** Other schemes this app answers to, refused like the return link's own. */
   readonly ownSchemes?: readonly string[];
 
@@ -57,6 +61,18 @@ export interface WalletButtonProps {
 
   /** Called once, when the page marked its charge as the surface left the screen. */
   readonly onChargingAfterLeaving?: () => void;
+
+  /** Called once, when the page marked its charge before it had stated any version. */
+  readonly onChargingUnversioned?: () => void;
+
+  /** Called once, when the page says the bank has not answered the wallet's charge. */
+  readonly onPending?: () => void;
+
+  /** Called once, when the page states no version, or an older one than this package speaks. */
+  readonly onOutdated?: () => void;
+
+  /** Called once, when the page says card payments are paused for this merchant. */
+  readonly onPaused?: () => void;
 
   /** Called once, when the page says it cannot show the wallet. */
   readonly onUnavailable?: () => void;
@@ -79,7 +95,7 @@ export interface WalletButtonProps {
 const TAP_SLOP = 18;
 
 /**
- * The wallet button, rendered by PayLink inside a web view that is **never scripted**.
+ * The wallet button, rendered by GetPayIn inside a web view that is **never scripted**.
  *
  * It looks like one more row on the sheet and behaves like one, but it cannot be one: a
  * wallet sheet opens only from a real tap on the wallet's own button, and WebKit turns
@@ -90,15 +106,27 @@ const TAP_SLOP = 18;
  *
  * Keep it mounted until `onComplete`. A surface that leaves ends its page, and a charge
  * its page had already marked is reported to `onChargingAfterLeaving` instead.
+ *
+ * `latest` holds everything the controller reads when it is called, rather than when it is
+ * built. The page carries the client token in its fragment, which a browser never sends to
+ * a server, and it is spent on one payment within the hour. There is one surface per
+ * payment: a surface that goes ends its page, because the web view outlives the view, and a
+ * wallet charge it was still preparing would otherwise go out seconds later with nobody
+ * holding for it. `touchFrom` is where a touch went down, until it is lifted or cancelled.
+ *
+ * The loaded flag is true once the page has finished loading, which an HTTP error is read
+ * against.
+ *
+ * A load the web view stopped is not a wallet that cannot be shown. Only the page's own status
+ * says the wallet cannot be shown.
  */
 export function WalletButton(props: WalletButtonProps): React.JSX.Element {
-  const { height, pageHeaders, session, pageUrl, wallet, returnUrl, expectedInvoiceId } = props;
+  const { height, pageHeaders, session, pageUrl, wallet, returnUrl, expectedReturnState } = props;
+  const expectedInvoiceId = invoiceBoundToSession(props.expectedInvoiceId, session.invoiceId);
   const surface = useRef<WalletSurfaceController>(null);
 
-  /** True once the page has finished loading, which an HTTP error is read against. */
   const loaded = useRef(false);
 
-  /* Everything the controller reads when it is called, rather than when it is built. */
   const latest = useRef(props);
 
   useEffect(() => {
@@ -107,10 +135,6 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
 
   const platformProps = useMemo(() => buildCheckoutWebViewProps(Platform.OS), []);
 
-  /*
-   * The page carries the client token in its fragment, which a browser never sends to a
-   * server, and it is spent on one payment within the hour.
-   */
   const uri = useMemo(
     () =>
       walletPageUrl({
@@ -122,20 +146,20 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
     [pageUrl, session, wallet],
   );
 
-  /*
-   * One surface per payment. A surface that goes ends its page: the web view outlives the
-   * view, and a wallet charge it was still preparing would otherwise go out seconds later
-   * with nobody holding for it.
-   */
   useEffect(() => {
     const controller = new WalletSurfaceController({
       session,
       returnUrl,
       ...(expectedInvoiceId === undefined ? {} : { expectedInvoiceId }),
+      ...(expectedReturnState === undefined ? {} : { expectedReturnState }),
       ownSchemes: latest.current.ownSchemes ?? [],
       onComplete: (result) => latest.current.onComplete(result),
       onCharging: () => latest.current.onCharging?.(),
       onChargingAfterLeaving: () => latest.current.onChargingAfterLeaving?.(),
+      onChargingUnversioned: () => latest.current.onChargingUnversioned?.(),
+      onPending: () => latest.current.onPending?.(),
+      onOutdated: () => latest.current.onOutdated?.(),
+      onPaused: () => latest.current.onPaused?.(),
       onUnavailable: () => latest.current.onUnavailable?.(),
       onChallenge: (showing) => latest.current.onChallenge?.(showing),
     });
@@ -146,7 +170,7 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
       controller.stop();
       surface.current = null;
     };
-  }, [session, returnUrl, expectedInvoiceId]);
+  }, [session, returnUrl, expectedInvoiceId, expectedReturnState]);
 
   const handleNavigation = useCallback((request: ShouldStartLoadRequest) => {
     const navigation = toNavigationRequest(request, Platform.OS);
@@ -164,7 +188,6 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
     surface.current?.pageFinished();
   }, []);
 
-  /** A load the web view stopped is not a wallet that cannot be shown. */
   const handleError = useCallback((event: LoadErrorEvent) => {
     if (isInterruptedLoad(event.nativeEvent.code)) {
       return;
@@ -173,7 +196,6 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
     surface.current?.loadFailed();
   }, []);
 
-  /** Only the page's own status says the wallet cannot be shown. */
   const handleHttpError = useCallback(
     (event: HttpErrorEvent) => {
       const failedUrl = event.nativeEvent.url;
@@ -193,7 +215,6 @@ export function WalletButton(props: WalletButtonProps): React.JSX.Element {
     [pageUrl],
   );
 
-  /* Where a touch went down, until it is lifted or cancelled. */
   const touchFrom = useRef<{ readonly x: number; readonly y: number } | undefined>(undefined);
 
   const handleTouchStart = useCallback((event: TouchEvent) => {

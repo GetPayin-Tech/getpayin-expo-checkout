@@ -65,7 +65,7 @@ export interface CardFieldsSnapshot {
    * How tall the consent row is on the page, once it has said.
    *
    * Zero until then, and zero for a box without one. Every other row is the height the
-   * sheet asked for; this one is PayLink's own, and its wording wraps in some languages.
+   * sheet asked for; this one is GetPayIn's own, and its wording wraps in some languages.
    */
   readonly consentHeight: number;
 }
@@ -173,13 +173,21 @@ export function applyFieldsEvent(
   event: FieldsEvent,
 ): CardFieldsSnapshot {
   switch (event.type) {
-    case 'ready':
-      return {
+    case 'ready': {
+      const next: { -readonly [K in keyof CardFieldsSnapshot]: CardFieldsSnapshot[K] } = {
         ...snapshot,
         ready: true,
-        amountMinor: event.amountMinor,
         currency: event.currency,
       };
+
+      if (event.amountMinor === undefined) {
+        delete next.amountMinor;
+      } else {
+        next.amountMinor = event.amountMinor;
+      }
+
+      return next;
+    }
     case 'change':
       return fieldChanged(snapshot, event);
     case 'authenticating':

@@ -21,7 +21,7 @@ deep-link sources are treated differently. Changing anything in `src/core`,
 `src/webview` or `src/sessions` without reading it is how a silent payment bug gets in.
 
 [`docs/security.md`](docs/security.md) explains the threat model the code is written
-against, above all that the return link is attacker-controllable.
+against, above all that the return link is only a hint, never proof of payment.
 
 ## Things that must never change
 
@@ -61,6 +61,10 @@ What the suite cannot cover is the phone. Before a release, check by hand:
    in the app's own screen.
 3. On an Android build without approval, with `googlePayInApp: false`: the checkout opens
    in the browser sheet, Google Pay pays, and the app gets the result back.
+4. On a real iPhone and a real Android phone, with a wallet configured: open the payment
+   sheet and confirm the wallet button is still there 10 seconds after it opened. A button
+   that goes away means the page's version mark was not read. Then pay with a saved card
+   that has a 3-D Secure check, and confirm the check opens over the sheet.
 
 ## Documentation
 

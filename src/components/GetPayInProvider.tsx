@@ -25,6 +25,8 @@ import {
 } from '../sessions/registry';
 import { createSessionHost } from '../sessions/sessionHost';
 import type { PaymentSheetConfiguration } from '../sheet/paymentSheetConfiguration';
+import { createMountLink, createPresenterLink } from '../sheet/presenterLink';
+import { createSheetSlot } from '../sheet/sheetSlot';
 import type { CheckoutRequest, CheckoutResult, GetPayInProviderProps } from '../types';
 import { GetPayInCheckoutView } from './GetPayInCheckoutView';
 import { PaymentSheetView } from './PaymentSheetView';
@@ -51,6 +53,47 @@ const SHEET_EDGES = ['bottom'] as const;
  * full-screen modal with the app's own top bar, which is what keeps the browser's own bar
  * off the payer's screen, and it is what {@link GetPayInCheckout.open} needs in order to
  * present anything.
+ *
+ * A checkout that cannot load would otherwise be a blank modal, and with `headerShown` off
+ * there is no way out of it on iOS, where a modal has no hardware back button. The session
+ * would never settle: the `open()` promise would stay pending and the guard would report
+ * busy for the rest of the process, so every later checkout would be refused. The failure
+ * therefore always carries its own way out.
+ *
+ * The payment sheet is its own modal, over whatever the app is showing, so a payment can be
+ * taken without leaving the screen the payer was on. It cannot be dismissed by a drag or by
+ * Back: a charge the gateway already has must not be swiped away, and the sheet's own Close
+ * says what leaving means.
+ *
+ * The presenter link registers the hosted checkout's presenter, and closes an open checkout
+ * once the provider is really gone. The close waits a microtask, as the sheet's does, so an
+ * effect that React sets up again straight away, as StrictMode does, or as an `<Activity>`
+ * does when it is shown again within the same turn, does not close a checkout that is still
+ * on screen, a saved card's challenge included. An `<Activity>` that stays hidden longer
+ * counts as gone, and closes it.
+ *
+ * The sheet state is the payment sheet this provider is showing, and what it answers to.
+ *
+ * The slot holds who the open sheet answers to, kept outside the sheet's state so that a
+ * provider that unmounts with the sheet open can still answer it.
+ *
+ * The sheet presenter link registers the sheet presenter, and when the provider unmounts
+ * with a sheet open, answers it with what leaving would give, so the caller's promise
+ * settles and the checkout guard is released, and takes the sheet away so that showing the
+ * provider again does not bring back a view nobody is waiting on. The answer waits a
+ * microtask, so an effect that React sets up again straight away, as StrictMode does, or as
+ * an `<Activity>` does when it is shown again within the same turn, does not answer a sheet
+ * that is still on screen.
+ *
+ * The watchLeaving callback keeps what leaving the open sheet means, for an unmount that has
+ * to answer for it.
+ *
+ * The closeSheet callback answers the sheet's caller once, and takes the sheet away. Only the
+ * sheet with `key` is answered and taken away: a late answer from a view that was abandoned
+ * must not settle one opened after it.
+ *
+ * The reportLoadError callback shows the failure, and lets the host decide what a close means
+ * after it.
  */
 export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX.Element {
   const [request, setRequest] = useState<CheckoutRequest | undefined>(undefined);
@@ -65,55 +108,80 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
     [],
   );
 
-  useEffect(() => {
-    registerPresenter(host.present);
+  const hostLink = useMemo(
+    () =>
+      createMountLink(
+        { register: registerPresenter, unregister: unregisterPresenter },
+        host.dispose,
+      ),
+    [host],
+  );
 
-    return () => {
-      unregisterPresenter(host.present);
-      host.dispose();
-    };
-  }, [host]);
+  useEffect(() => hostLink(host.present), [hostLink, host]);
 
-  /** The payment sheet this provider is showing, and what it answers to. */
   const [sheet, setSheet] = useState<
     | {
+        readonly key: number;
         readonly configuration: PaymentSheetConfiguration;
         readonly answer: (result: CheckoutResult) => void;
       }
     | undefined
   >(undefined);
 
+  const [slot] = useState(createSheetSlot);
+
   const present = useCallback(
     async (configuration: PaymentSheetConfiguration): Promise<CheckoutResult> => {
       const pending = createDeferred<CheckoutResult>();
 
-      setSheet({ configuration, answer: pending.resolve });
+      const key = slot.open(pending.resolve);
+
+      setSheet({ key, configuration, answer: pending.resolve });
 
       return pending.promise;
     },
-    [],
+    [slot],
   );
 
-  useEffect(() => {
-    registerSheetPresenter(present);
+  const presenterLink = useMemo(
+    () =>
+      createPresenterLink(
+        slot,
+        { register: registerSheetPresenter, unregister: unregisterSheetPresenter },
+        () => setSheet(undefined),
+      ),
+    [slot],
+  );
 
-    return () => unregisterSheetPresenter(present);
-  }, [present]);
+  useEffect(() => presenterLink(present), [presenterLink, present]);
 
-  /** Answers the sheet's caller once, and takes the sheet away. */
-  const closeSheet = useCallback((result: CheckoutResult) => {
-    setSheet((open) => {
-      open?.answer(result);
+  const watchLeaving = useCallback(
+    (leave: () => CheckoutResult) => {
+      slot.watchLeaving(leave);
+    },
+    [slot],
+  );
 
-      return undefined;
-    });
-  }, []);
+  const closeSheet = useCallback(
+    (result: CheckoutResult, key: number) => {
+      slot.close(result, key);
+      setSheet((open) => {
+        if (open?.key !== key) {
+          return open;
+        }
+
+        open.answer(result);
+
+        return undefined;
+      });
+    },
+    [slot],
+  );
 
   const cancel = useCallback(() => host.cancel(), [host]);
 
   const dismissAfterFailure = useCallback(() => host.cancel(loadError), [host, loadError]);
 
-  /** Shows the failure, and lets the host decide what a close means after it. */
   const reportLoadError = useCallback(
     (message: string) => {
       host.loadFailed();
@@ -122,13 +190,6 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
     [host],
   );
 
-  /*
-   * A checkout that cannot load would otherwise be a blank modal, and with `headerShown`
-   * off there is no way out of it on iOS, where a modal has no hardware back button. The
-   * session would never settle: the `open()` promise would stay pending and the guard
-   * would report busy for the rest of the process, so every later checkout would be
-   * refused. The failure therefore always carries its own way out.
-   */
   const failed = loadError !== undefined;
   const headerShown = request?.options.headerShown !== false || failed;
   const closeLabel = fallbackText(request?.options.closeLabel, DEFAULT_CLOSE_LABEL);
@@ -175,6 +236,9 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
                 {...(request.options.expectedInvoiceId === undefined
                   ? {}
                   : { expectedInvoiceId: request.options.expectedInvoiceId })}
+                {...(request.options.expectedReturnState === undefined
+                  ? {}
+                  : { expectedReturnState: request.options.expectedReturnState })}
                 {...(request.options.loadErrorMessage === undefined
                   ? {}
                   : { loadErrorMessage: request.options.loadErrorMessage })}
@@ -191,12 +255,6 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
         </SafeAreaProvider>
       </Modal>
 
-      {/*
-       * The sheet is its own modal, over whatever the app is showing, so a payment can be
-       * taken without leaving the screen the payer was on. It cannot be dismissed by a
-       * drag or by Back: a charge the gateway already has must not be swiped away, and
-       * the sheet's own Close says what leaving means.
-       */}
       <Modal
         visible={sheet !== undefined}
         animationType="slide"
@@ -208,8 +266,10 @@ export function GetPayInProvider({ children }: GetPayInProviderProps): React.JSX
             <SafeAreaView edges={SHEET_EDGES} style={styles.sheetHolder}>
               {sheet === undefined ? null : (
                 <PaymentSheetView
+                  key={sheet.key}
                   configuration={sheet.configuration}
-                  onComplete={closeSheet}
+                  onComplete={(result) => closeSheet(result, sheet.key)}
+                  onLeavingChange={watchLeaving}
                   {...(sheet.configuration.onHandover === undefined
                     ? {}
                     : { onHandOver: sheet.configuration.onHandover })}

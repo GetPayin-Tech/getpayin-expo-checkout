@@ -1,5 +1,10 @@
 import { invoiceBoundTo } from '../core/returnUrl';
-import { assertCheckoutUrl, assertExpectedInvoiceId, assertReturnUrl } from '../core/validate';
+import {
+  assertCheckoutUrl,
+  assertExpectedInvoiceId,
+  assertExpectedReturnState,
+  assertReturnUrl,
+} from '../core/validate';
 import { GetPayInCheckoutError } from '../errors';
 
 /** What the checkout view loads, or why it cannot. */
@@ -9,6 +14,9 @@ export interface CheckoutSource {
 
   /** The invoice id as it will be compared, already validated and normalised. */
   readonly expectedInvoiceId?: string;
+
+  /** The `return_state` a return link has to carry, already validated. */
+  readonly expectedReturnState?: string;
 
   /**
    * Why the checkout cannot load, for the developer.
@@ -23,7 +31,7 @@ export interface CheckoutSource {
  * Validates the checkout view's props once per checkout, as a value rather than as a
  * thrown error.
  *
- * An unusable `checkoutUrl`, `returnUrl` or `expectedInvoiceId` gives `about:blank` and an
+ * An unusable `checkoutUrl`, `returnUrl`, `expectedInvoiceId` or `expectedReturnState` gives `about:blank` and an
  * `error` the view reports through `onLoadError`. They arrive from a server at runtime, and
  * a bad one should not take the screen down with it.
  *
@@ -34,9 +42,11 @@ export function buildCheckoutSource(
   checkoutUrl: string,
   returnUrl: string,
   expectedInvoiceId: unknown,
+  expectedReturnState?: unknown,
 ): CheckoutSource {
   try {
     const asked = assertExpectedInvoiceId(expectedInvoiceId);
+    const state = assertExpectedReturnState(expectedReturnState);
     const uri = assertCheckoutUrl(checkoutUrl);
     const invoiceId = invoiceBoundTo(asked, uri);
 
@@ -44,6 +54,7 @@ export function buildCheckoutSource(
       uri,
       returnUrl: assertReturnUrl(returnUrl),
       ...(invoiceId === undefined ? {} : { expectedInvoiceId: invoiceId }),
+      ...(state === undefined ? {} : { expectedReturnState: state }),
     };
   } catch (cause) {
     const error = cause instanceof GetPayInCheckoutError ? cause.message : String(cause);

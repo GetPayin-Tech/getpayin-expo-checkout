@@ -41,7 +41,7 @@ describe('buildCheckoutSource', () => {
     ).toBeUndefined();
   });
 
-  /*
+  /**
    * `checkoutUrl` arrives from a server at runtime, so an undefined one is a real shape.
    * It throws a TypeError out of `trim()` rather than a GetPayInCheckoutError, and that
    * must still be a value the view can report rather than a thrown render.

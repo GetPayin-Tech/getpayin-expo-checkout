@@ -4,18 +4,24 @@ import { applyFieldsEvent, emptySnapshot } from '../src/sheet/cardFieldsSnapshot
 import type { CardFieldsSnapshot } from '../src/sheet/cardFieldsSnapshot';
 import { FieldsFailure } from '../src/sheet/fieldsSession';
 import { PaymentWallet } from '../src/sheet/savedCard';
+import { defaultSheetStrings } from '../src/sheet/sheetStrings';
 import {
   anotherPaymentIsOut,
   canPayByCard,
   chargeIsOut,
   emptySheetState,
   isSettling,
+  pausedResult,
+  pendingResult,
+  resolveHeldFailure,
   resultOfLeaving,
   savedCardWouldBeSecond,
   unconfirmedResult,
   verdictForFailure,
   verdictForResult,
+  verdictForWalletFailure,
   walletShown,
+  withAnswer,
 } from '../src/sheet/paymentSheetState';
 import type { PaymentSheetState } from '../src/sheet/paymentSheetState';
 import { CheckoutResultCode, CheckoutStatus } from '../src/types';
@@ -42,7 +48,7 @@ function sheet(overrides: Partial<PaymentSheetState> = {}): PaymentSheetState {
 const BOTH_WALLETS = [PaymentWallet.ApplePay, PaymentWallet.GooglePay];
 
 describe('what is in flight', () => {
-  /*
+  /**
    * Each of these can finish after the sheet would have closed, and reporting that as
    * cancelled reports a payment that may well have gone through as one that did not.
    */
@@ -72,7 +78,7 @@ describe('what is in flight', () => {
     expect(anotherPaymentIsOut(sheet({ chargingSavedCard: true }))).toBe(true);
   });
 
-  /* A saved card is charged on an invoice of its own, so the two would be two payments. */
+  /** A saved card is charged on an invoice of its own, so the two would be two payments. */
   it('refuses a saved card while a wallet that never answered could still charge', () => {
     expect(savedCardWouldBeSecond(sheet())).toBe(false);
     expect(savedCardWouldBeSecond(sheet({ walletUnanswered: true }))).toBe(true);
@@ -89,12 +95,12 @@ describe('the wallet the sheet shows', () => {
     expect(walletShown(sheet({ walletUnavailable: true }), 'ios', BOTH_WALLETS)).toBeUndefined();
   });
 
-  /* It is one tap from a second charge while anything else is in flight. */
+  /** It is one tap from a second charge while anything else is in flight. */
   it('is taken away while another payment is out', () => {
     expect(walletShown(sheet({ chargingSavedCard: true }), 'ios', BOTH_WALLETS)).toBeUndefined();
   });
 
-  /* Its surface is where its own payment runs, so it stays for that one. */
+  /** Its surface is where its own payment runs, so it stays for that one. */
   it('stays while its own payment is the one in flight', () => {
     expect(walletShown(sheet({ walletOpen: true }), 'ios', BOTH_WALLETS)).toBe(
       PaymentWallet.ApplePay,
@@ -129,7 +135,7 @@ describe('whether the card can be charged', () => {
     expect(canPayByCard(sheet({ card: ticked }), { keepTheCard: true })).toBe(true);
   });
 
-  /*
+  /**
    * The gateway ignores an incomplete address outright, and a payer charged without one
    * would never learn why their bank's address check failed.
    */
@@ -139,6 +145,11 @@ describe('whether the card can be charged', () => {
   });
 });
 
+/**
+ * What leaving means for the sheet. The charge that produced a paid answer is still marked
+ * in flight while the sheet tells the payer the payment went through, so a close in that
+ * pause must return the answer, not unconfirmed, and never cancelled.
+ */
 describe('what leaving means', () => {
   it('is cancelled when nothing was ever in flight', () => {
     expect(resultOfLeaving(sheet())).toMatchObject({ status: CheckoutStatus.Cancelled });
@@ -162,7 +173,28 @@ describe('what leaving means', () => {
     expect(resultOfLeaving(sheet({ answer: paid, walletOpen: true }))).toBe(paid);
   });
 
-  /* What the page or the server said may well say to try another card. */
+  it.each([
+    ['a card charge', { card: { ...filledCard(), chargeStarted: true } }],
+    ['a wallet charge', { walletCharging: true, walletOpen: true }],
+    ['a saved card charge', { chargingSavedCard: true }],
+    ['nothing marked', {}],
+  ] as const)('is the paid answer during the pause after %s', (_name, flags) => {
+    const paid = { status: CheckoutStatus.Paid, invoiceId: '4512' };
+    const verdict = verdictForResult(sheet(flags), paid);
+
+    expect(verdict).toMatchObject({ act: 'settle', result: paid });
+
+    if (verdict.act !== 'settle') {
+      return;
+    }
+
+    const { card, ...held } = sheet(flags);
+    const paused = { ...withAnswer(held, verdict.result), card };
+
+    expect(resultOfLeaving(paused)).toBe(paid);
+  });
+
+  /** What the page or the server said may well say to try another card. */
   it('says it in the sheet’s own words', () => {
     expect(unconfirmedResult({ outcomeUnknown: 'Ask your bank.' }).message).toBe('Ask your bank.');
   });
@@ -172,7 +204,7 @@ describe('what a failure means', () => {
   const declined = { type: 'error', failure: FieldsFailure.CardInvalid } as const;
   const fatal = { type: 'error', failure: FieldsFailure.SessionInvalid } as const;
 
-  /* Nobody knows whether this payer paid. */
+  /** Nobody knows whether this payer paid. */
   it('is unconfirmed once the charge has left', () => {
     expect(
       verdictForFailure(sheet({ card: { ...filledCard(), chargeStarted: true } }), declined),
@@ -182,7 +214,7 @@ describe('what a failure means', () => {
     });
   });
 
-  /* Offering a retry would free the sheet mid-charge. */
+  /** Offering a retry would free the sheet mid-charge. */
   it('waits while another payment is in flight', () => {
     expect(verdictForFailure(sheet({ walletOpen: true }), fatal)).toMatchObject({ act: 'hold' });
     expect(verdictForFailure(sheet({ walletOpen: true }), declined)).toMatchObject({
@@ -197,8 +229,8 @@ describe('what a failure means', () => {
     });
   });
 
-  /* Something paid it, and the sheet cannot say what. */
-  it('is unconfirmed for an invoice PayLink says is already paid', () => {
+  /** Something paid it, and the sheet cannot say what. */
+  it('is unconfirmed for an invoice GetPayIn says is already paid', () => {
     expect(
       verdictForFailure(sheet(), { type: 'error', failure: FieldsFailure.AlreadyPaid }),
     ).toMatchObject({ act: 'settle', result: { code: CheckoutResultCode.OutcomeUnknown } });
@@ -208,7 +240,7 @@ describe('what a failure means', () => {
     expect(verdictForFailure(sheet(), fatal)).toMatchObject({ act: 'handOver' });
   });
 
-  /* That wallet can still charge, so the hosted checkout would be a second way to pay. */
+  /** That wallet can still charge, so the hosted checkout would be a second way to pay. */
   it('is unconfirmed after a wallet that never answered', () => {
     expect(verdictForFailure(sheet({ walletUnanswered: true }), fatal)).toMatchObject({
       act: 'settle',
@@ -243,10 +275,180 @@ describe('what an answer means', () => {
     ).toMatchObject({ act: 'settle' });
   });
 
-  /* Another try could be a second payment, and a payment could be one of two. */
+  /** Another try could be a second payment, and a payment could be one of two. */
   it('ends unconfirmed after a wallet charge nobody was holding for', () => {
     expect(
       verdictForResult(sheet({ walletStray: true }), { status: CheckoutStatus.Paid }),
     ).toMatchObject({ act: 'settle', result: { code: CheckoutResultCode.OutcomeUnknown } });
+  });
+});
+
+/**
+ * The wallet's surface reports a failure only while nothing has been charged through it, so
+ * the wallet the payer opened, and the issuer's check on it, are over by then. Read as a
+ * card-box failure while they still count as in flight, it would be held for an answer that
+ * never comes.
+ */
+describe('a failure the wallet’s surface reported', () => {
+  const outdated = { type: 'error' as const, failure: FieldsFailure.PageOutdated };
+
+  it('is unconfirmed after a wallet the payer opened, which the sheet marks open and unanswered', () => {
+    expect(
+      verdictForWalletFailure(sheet({ walletOpen: true, walletUnanswered: true }), outdated),
+    ).toMatchObject({
+      act: 'settle',
+      result: { code: CheckoutResultCode.OutcomeUnknown },
+    });
+  });
+
+  /**
+   * The sheet always sets `walletUnanswered` together with `walletOpen`, so this state is
+   * one it never reaches. It only shows what the function does by itself: it stops counting
+   * the wallet as open, where the card box's own verdict would hold for it.
+   */
+  it('stops counting the wallet as open, in a state the sheet does not reach', () => {
+    expect(verdictForWalletFailure(sheet({ walletOpen: true }), outdated)).toEqual({
+      act: 'handOver',
+      error: outdated,
+    });
+    expect(verdictForFailure(sheet({ walletOpen: true }), outdated)).toEqual({
+      act: 'hold',
+      error: outdated,
+    });
+  });
+
+  it('is unconfirmed when a wallet the payer opened never answered, because it can still charge', () => {
+    expect(verdictForWalletFailure(sheet({ walletUnanswered: true }), outdated)).toMatchObject({
+      act: 'settle',
+      result: { code: CheckoutResultCode.OutcomeUnknown },
+    });
+  });
+
+  it('still waits for a saved card that is in flight', () => {
+    expect(verdictForWalletFailure(sheet({ chargingSavedCard: true }), outdated)).toEqual({
+      act: 'hold',
+      error: outdated,
+    });
+  });
+});
+
+/**
+ * The wallet button stays up after a failure, so a merchant whose card payments are paused
+ * would otherwise be left with a button that is refused every time it is tapped.
+ */
+describe('card payments paused, reported by the wallet’s surface', () => {
+  const paused = { type: 'error' as const, failure: FieldsFailure.CardAcceptancePaused };
+
+  it('ends the sheet as paused, with nothing charged and no hand-over', () => {
+    expect(verdictForWalletFailure(sheet(), paused)).toEqual({
+      act: 'settle',
+      result: {
+        status: CheckoutStatus.NotPaid,
+        code: CheckoutResultCode.CardAcceptancePaused,
+        message: defaultSheetStrings.cardPaymentsPaused,
+      },
+    });
+  });
+
+  it('ends the sheet as paused though the wallet’s own sheet and check were open', () => {
+    expect(
+      verdictForWalletFailure(
+        sheet({ walletOpen: true, walletUnanswered: true, walletChallenge: true }),
+        paused,
+      ),
+    ).toMatchObject({ act: 'settle', result: { code: CheckoutResultCode.CardAcceptancePaused } });
+  });
+
+  it('ends the sheet as paused after the wallet’s charge mark, which the refusal came before', () => {
+    expect(
+      verdictForWalletFailure(
+        sheet({ walletOpen: true, walletUnanswered: true, walletCharging: true }),
+        paused,
+      ),
+    ).toMatchObject({ act: 'settle', result: { code: CheckoutResultCode.CardAcceptancePaused } });
+  });
+
+  it('is unconfirmed when a charge nobody was holding for may have gone through', () => {
+    expect(verdictForWalletFailure(sheet({ walletStray: true }), paused)).toMatchObject({
+      act: 'settle',
+      result: { code: CheckoutResultCode.OutcomeUnknown },
+    });
+  });
+});
+
+/**
+ * A card-box failure is kept while another payment is in flight, and acted on once that one
+ * has ended without paying. It is judged by the rule a failure arriving with nothing in
+ * flight is, so the hosted checkout, which says nothing was charged, is never offered for a
+ * payment something has already paid.
+ */
+describe('a card-box failure kept while another payment was in flight', () => {
+  const held = (failure: (typeof FieldsFailure)[keyof typeof FieldsFailure]) => ({
+    type: 'error' as const,
+    failure,
+    message: 'Page words.',
+  });
+
+  it('is unconfirmed when it said the invoice was already paid, and never handed over', () => {
+    expect(resolveHeldFailure(sheet(), held(FieldsFailure.AlreadyPaid))).toEqual({
+      result: unconfirmedResult(),
+    });
+  });
+
+  it('is unconfirmed after a wallet charge nobody was holding for, whatever it said', () => {
+    expect(
+      resolveHeldFailure(sheet({ walletStray: true }), held(FieldsFailure.LibraryUnavailable)),
+    ).toEqual({ result: unconfirmedResult() });
+  });
+
+  it('is unconfirmed after a wallet the payer opened that never answered', () => {
+    expect(
+      resolveHeldFailure(sheet({ walletUnanswered: true }), held(FieldsFailure.PageOutdated)),
+    ).toEqual({ result: unconfirmedResult() });
+  });
+
+  it('ends a held payment as held, and a paused one as paused, with no hand-over', () => {
+    expect(resolveHeldFailure(sheet(), held(FieldsFailure.PaymentPending))).toEqual({
+      result: pendingResult(),
+    });
+    expect(resolveHeldFailure(sheet(), held(FieldsFailure.CardAcceptancePaused))).toEqual({
+      result: pausedResult(),
+    });
+  });
+
+  it('hands the payer over for a failure that means only that the fields cannot run', () => {
+    const failure = held(FieldsFailure.LibraryUnavailable);
+
+    expect(resolveHeldFailure(sheet({ chargingSavedCard: true }), failure)).toEqual({
+      handOver: failure,
+      result: {
+        status: CheckoutStatus.NotPaid,
+        code: CheckoutResultCode.CheckoutUnavailable,
+        message: 'Page words.',
+      },
+    });
+  });
+
+  it('words a hand-over with the sheet’s own text when the page had none', () => {
+    expect(
+      resolveHeldFailure(
+        sheet(),
+        { type: 'error', failure: FieldsFailure.LibraryUnavailable },
+        { strings: { unavailable: 'Use the website.' } },
+      ),
+    ).toMatchObject({ result: { message: 'Use the website.' } });
+  });
+
+  it('does not hand the payer over when the integrator turned the fall back off', () => {
+    const resolved = resolveHeldFailure(sheet(), held(FieldsFailure.LibraryUnavailable), {
+      fallBackToHostedCheckout: false,
+    });
+
+    expect(resolved).not.toHaveProperty('handOver');
+    expect(resolved).toMatchObject({ result: { code: CheckoutResultCode.CheckoutUnavailable } });
+  });
+
+  it('is nothing to do for a failure that is only a retry on the same form', () => {
+    expect(resolveHeldFailure(sheet(), held(FieldsFailure.CardInvalid))).toBeUndefined();
   });
 });

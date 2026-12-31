@@ -39,7 +39,7 @@ describe('hostAppSchemes', () => {
     expect(hostAppSchemes()).toEqual([]);
   });
 
-  /*
+  /**
    * `Constants.expoConfig` is a getter that throws in a store or standalone build with no
    * embedded manifest. This is read while the checkout screen renders, so a throw would
    * unmount the screen without settling the checkout at all.

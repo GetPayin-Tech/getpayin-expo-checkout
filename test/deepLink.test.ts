@@ -94,7 +94,7 @@ describe('watchForReturnUrl', () => {
     watcher.stop();
   });
 
-  it('reports the link a cold start carried', async () => {
+  it('does not report the link the app was opened with', async () => {
     const url = uniqueReturn();
     const onMatch = vi.fn();
 
@@ -103,11 +103,11 @@ describe('watchForReturnUrl', () => {
     const watcher = watchForReturnUrl(RETURN_URL, onMatch);
     await flush();
 
-    expect(onMatch).toHaveBeenCalledWith(url);
+    expect(onMatch).not.toHaveBeenCalled();
     watcher.stop();
   });
 
-  it('does not let a consumed cold-start link settle a later checkout', async () => {
+  it('does not report the opening link to a later checkout either', async () => {
     const url = uniqueReturn();
 
     linking.initialUrl.current = url;
@@ -121,9 +121,73 @@ describe('watchForReturnUrl', () => {
     const secondWatcher = watchForReturnUrl(RETURN_URL, second);
     await flush();
 
-    expect(first).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
     expect(second).not.toHaveBeenCalled();
     secondWatcher.stop();
+  });
+
+  it('reads a link that arrives after the opening link was set aside', async () => {
+    linking.initialUrl.current = uniqueReturn();
+
+    const onMatch = vi.fn();
+    const watcher = watchForReturnUrl(RETURN_URL, onMatch);
+    const arriving = uniqueReturn();
+
+    await flush();
+    emit(arriving);
+
+    expect(onMatch).toHaveBeenCalledTimes(1);
+    expect(onMatch).toHaveBeenCalledWith(arriving);
+    watcher.stop();
+  });
+
+  it('passes a link in the return scheme that is not the return link to the second callback', async () => {
+    const onMatch = vi.fn();
+    const onOther = vi.fn();
+    const watcher = watchForReturnUrl(RETURN_URL, onMatch, onOther);
+
+    await flush();
+    emit('myapp://orders/42');
+    emit('myapp://orders/43');
+
+    expect(onOther).toHaveBeenCalledTimes(2);
+    expect(onMatch).not.toHaveBeenCalled();
+    watcher.stop();
+  });
+
+  it('passes a link in one of the app schemes to the second callback', async () => {
+    const onOther = vi.fn();
+    const watcher = watchForReturnUrl(RETURN_URL, vi.fn(), onOther, ['otherapp']);
+
+    await flush();
+    emit('otherapp://home');
+    emit('https://shop.example.com/page');
+    emit('unknown://home');
+
+    expect(onOther).toHaveBeenCalledExactlyOnceWith('otherapp://home');
+    watcher.stop();
+  });
+
+  it('does not pass the return link to the second callback', async () => {
+    const onOther = vi.fn();
+    const watcher = watchForReturnUrl(RETURN_URL, vi.fn(), onOther);
+
+    await flush();
+    emit(uniqueReturn());
+
+    expect(onOther).not.toHaveBeenCalled();
+    watcher.stop();
+  });
+
+  it('says nothing to the second callback once stopped', async () => {
+    const onOther = vi.fn();
+    const watcher = watchForReturnUrl(RETURN_URL, vi.fn(), onOther);
+
+    await flush();
+    watcher.stop();
+    emit('myapp://orders/42');
+
+    expect(onOther).not.toHaveBeenCalled();
   });
 
   it('keeps watching when the phone cannot say what link started the app', async () => {

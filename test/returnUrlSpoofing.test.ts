@@ -13,7 +13,7 @@ import { CheckoutStatus } from '../src/types';
 
 const RETURN_URL = 'myapp://payment-return';
 
-describe('a forged link must not pass as the return link', () => {
+describe('a link that is not the return link is refused', () => {
   it.each([
     ['userinfo before the real host', 'myapp://payment-return@evil.example.com'],
     ['the host as userinfo of another', 'myapp://evil.example.com@payment-return.evil'],
@@ -36,10 +36,10 @@ describe('a forged link must not pass as the return link', () => {
   });
 });
 
-describe('a forged link must not read as paid', () => {
+describe('a link that does not say paid is not read as paid', () => {
   it.each([
     ['an empty success flag', 'myapp://payment-return?success='],
-    ['a success flag of its own invention', 'myapp://payment-return?success=yes'],
+    ['an unrecognized success value', 'myapp://payment-return?success=yes'],
     ['no parameters at all', 'myapp://payment-return'],
     ['a flag buried in another key', 'myapp://payment-return?note=success%3D1'],
     ['a status field GetPayIn never sends', 'myapp://payment-return?status=paid'],
@@ -84,7 +84,7 @@ describe('a hostile navigation must not reach the phone as an app link', () => {
     ).toBe('block');
   });
 
-  /*
+  /**
    * The 3-D Secure page is the issuer's, not GetPayIn's, and it knows the real invoice id,
    * so a frame it embeds must not be able to end the checkout or reach another app.
    */

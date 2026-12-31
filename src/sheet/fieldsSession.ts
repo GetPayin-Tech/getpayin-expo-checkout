@@ -3,9 +3,10 @@ import { parseUrl } from '../core/url';
 /**
  * Why hosted card fields could not take this payment.
  *
- * Straight from PayLink's hosted-fields contract. The fatal ones are where the fields
- * cannot run at all, and all of them but `already_paid` send the payer to `checkout_url`;
- * everything else is about one attempt and the payer can try again on the same form.
+ * Straight from GetPayIn's hosted-fields contract. The fatal ones are where the fields
+ * cannot run at all, and all of them but `already_paid`, `payment_pending` and
+ * `card_acceptance_paused` send the payer to `checkout_url`; everything else is about one
+ * attempt and the payer can try again on the same form.
  */
 export const FieldsFailure = {
   /** Hosted fields are off for this company, or the gateway refused a capture context. */
@@ -27,7 +28,7 @@ export const FieldsFailure = {
   PaymentNotFound: 'payment_not_found',
 
   /**
-   * PayLink says the invoice is already paid.
+   * GetPayIn says the invoice is already paid.
    *
    * Sent at every step of the fields, the first one included, so it can be the payer's own
    * payment from a minute ago in another tab. It is the one fatal failure that does not
@@ -48,9 +49,14 @@ export const FieldsFailure = {
   /**
    * The card fields page you host is older than this package.
    *
-   * Not one of PayLink's codes: the box reports it when the page's first message carries no
-   * key, because such a page would charge the card and then post an answer the box has to
-   * refuse. It is caught before the payer can pay.
+   * Not one of GetPayIn's codes: this package reports it, in four cases. The page's first
+   * message carries no key, because such a page would charge the card and then post an
+   * answer the box has to refuse. The page states no version, or an older one, on `ready`.
+   * The wallet page has not written its version mark within 4 seconds. Or a charge was
+   * answered by a payment message without `pending`, which cannot say whether the bank
+   * answered: that one comes after the charge was sent, so the sheet settles it as
+   * `outcome_unknown` rather than handing the payer over. The other three are caught before
+   * the payer can pay.
    */
   PageOutdated: 'page_outdated',
 
@@ -78,6 +84,30 @@ export const FieldsFailure = {
   /** A charge for this payment is already running. */
   InProgress: 'in_progress',
 
+  /**
+   * The bank has not answered an earlier charge on this payment, so it may still go through.
+   *
+   * A 409 that also says `pending: true`. Never retried and never handed to the hosted
+   * checkout, which would be a second way to pay the same order: the sheet reports
+   * `payment_pending` and the app waits for the `invoice.paid` webhook.
+   */
+  PaymentPending: 'payment_pending',
+
+  /**
+   * The attempt was refused before 3-D Secure began, and the card was not charged.
+   *
+   * About one attempt: the payer can try another card on the same mounted fields.
+   */
+  PaymentRefused: 'payment_refused',
+
+  /**
+   * Card payments are paused for this merchant (a 423), so nothing was charged.
+   *
+   * The hosted checkout is paused too, so the sheet stops and says so rather than handing
+   * the payer to it.
+   */
+  CardAcceptancePaused: 'card_acceptance_paused',
+
   /** Something this package does not recognise, treated as fatal. */
   Unknown: 'unknown',
 } as const;
@@ -99,7 +129,16 @@ const FATAL = new Set<FieldsFailureName>([
   FieldsFailure.LibraryUnavailable,
   FieldsFailure.PageOutdated,
   FieldsFailure.PaymentsPaused,
+  FieldsFailure.PaymentPending,
+  FieldsFailure.CardAcceptancePaused,
   FieldsFailure.Unknown,
+]);
+
+/** The failures after which the hosted checkout is no way out, whatever else they mean. */
+const NO_HANDOVER = new Set<FieldsFailureName>([
+  FieldsFailure.AlreadyPaid,
+  FieldsFailure.PaymentPending,
+  FieldsFailure.CardAcceptancePaused,
 ]);
 
 const BY_WIRE_NAME = new Map<string, FieldsFailureName>(
@@ -129,10 +168,12 @@ export function isFatalFieldsFailure(failure: FieldsFailureName): boolean {
  * True when the only way left to take this payment is the hosted checkout.
  *
  * Never for `already_paid`: a paid invoice has nothing left to take, and sending the payer
- * to pay it again is how one order is paid for twice.
+ * to pay it again is how one order is paid for twice. Never for `payment_pending` either,
+ * for the same reason: the payment may still go through. And never for
+ * `card_acceptance_paused`, because the hosted checkout is paused too.
  */
 export function sendsPayerToHostedCheckout(failure: FieldsFailureName): boolean {
-  return isFatalFieldsFailure(failure) && failure !== FieldsFailure.AlreadyPaid;
+  return isFatalFieldsFailure(failure) && !NO_HANDOVER.has(failure);
 }
 
 /**
@@ -147,7 +188,7 @@ export interface PayLinkFieldsSession {
   /** Authorises the fields calls. Carried as a bearer token, never in a URL. */
   readonly clientToken: string;
 
-  /** Where PayLink serves the fields SDK the page loads. */
+  /** Where GetPayIn serves the fields SDK the page loads. */
   readonly sdkUrl: string;
 
   /** The origin registered on the integration, which the fields page must be served from. */
@@ -166,7 +207,7 @@ export interface PayLinkFieldsSession {
    * The card save this payment was opened with, when it was opened with one.
    *
    * `/init` answers with one for a payment asked for with `tokenize`, and with nothing for
-   * an ordinary sale. It is PayLink's own reference for the save and there is nothing to do
+   * an ordinary sale. It is GetPayIn's own reference for the save and there is nothing to do
    * with it here; the sheet reads it to know what this payment was for.
    */
   readonly tokenizationId?: string;
@@ -243,7 +284,7 @@ export function hasSessionExpired(session: PayLinkFieldsSession, now = new Date(
 /**
  * True when this payment was opened to keep the payer's card as well as charge it.
  *
- * The save needs the payer's agreement on PayLink's own row, which the sheet draws when it
+ * The save needs the payer's agreement on GetPayIn's own row, which the sheet draws when it
  * is configured with `keepTheCard`. A payment opened for a save and taken without that row
  * is paid and keeps no card.
  */

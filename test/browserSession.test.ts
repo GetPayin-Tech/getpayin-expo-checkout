@@ -17,6 +17,7 @@ const linking = vi.hoisted(() => ({
 
 vi.mock('expo-web-browser', () => browser);
 
+vi.mock('expo-constants', () => ({ default: { expoConfig: null } }));
 vi.mock('expo-linking', () => ({
   addEventListener: (_type: string, callback: (event: { url: string }) => void) => {
     linking.listeners.push(callback);
@@ -164,21 +165,22 @@ describe('runBrowserCheckout', () => {
     expect(browser.dismissBrowser).toHaveBeenCalledTimes(1);
   });
 
-  it('ignores a sheet URL that is not the return link', async () => {
+  it('reports a sheet URL that is not the return link as an outcome nobody can confirm', async () => {
     browser.openAuthSessionAsync.mockResolvedValue({
       type: 'success',
       url: 'https://pay.getpayin.com/checkout/abc?success=1',
     });
 
     await expect(runBrowserCheckout(REQUEST)).resolves.toMatchObject({
-      status: CheckoutStatus.Cancelled,
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.OutcomeUnknown,
     });
   });
 
   it('refuses a return link naming an invoice other than the one opened', async () => {
     browser.openAuthSessionAsync.mockResolvedValue({
       type: 'success',
-      url: `${RETURN_URL}?success=1&invoice_id=INV-ATTACKER`,
+      url: `${RETURN_URL}?success=1&invoice_id=INV-OTHER`,
     });
 
     await expect(
@@ -204,7 +206,7 @@ describe('a checkout bound to its own invoice', () => {
     options: { returnUrl: RETURN_URL },
   };
 
-  /*
+  /**
    * The checkout link names the invoice it was raised for, so a checkout opened without
    * `expectedInvoiceId` still knows which invoice is its own.
    */
@@ -221,13 +223,13 @@ describe('a checkout bound to its own invoice', () => {
     });
   });
 
-  /*
+  /**
    * A link for another invoice is not this checkout answering. Ending on it would settle a
    * payer who is still paying, so it is passed over and the next link is still read.
    */
   it('passes a link for another invoice over and still answers its own', async () => {
     browser.openAuthSessionAsync.mockImplementation(async () => {
-      emit(`${RETURN_URL}?success=1&invoice_id=9999`);
+      emit(`${RETURN_URL}?success=0&invoice_id=9999`);
       emit(`${RETURN_URL}?success=1&invoice_id=4512`);
       await wait(10);
 
@@ -240,7 +242,7 @@ describe('a checkout bound to its own invoice', () => {
     });
   });
 
-  /*
+  /**
    * On Android any link to the app brings it to the front, which reads exactly like the
    * payer closing the sheet — and the payer may still be paying behind it.
    */
@@ -258,6 +260,91 @@ describe('a checkout bound to its own invoice', () => {
     });
   });
 
+  it('reports a later paid result as not paid once a paid link for another invoice was passed over', async () => {
+    browser.openAuthSessionAsync.mockImplementation(async () => {
+      emit(`${RETURN_URL}?success=1&invoice_id=9999`);
+      emit(`${RETURN_URL}?success=1&invoice_id=4512`);
+      await wait(10);
+
+      return { type: 'dismiss' };
+    });
+
+    await expect(runBrowserCheckout(BOUND)).resolves.toMatchObject({
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.OutcomeUnknown,
+    });
+  });
+
+  it('still reports a paid result after a link that says success=0 was passed over', async () => {
+    browser.openAuthSessionAsync.mockImplementation(async () => {
+      emit(`${RETURN_URL}?success=0&invoice_id=9999`);
+      emit(`${RETURN_URL}?success=1&invoice_id=4512`);
+      await wait(10);
+
+      return { type: 'dismiss' };
+    });
+
+    await expect(runBrowserCheckout(BOUND)).resolves.toMatchObject({
+      status: CheckoutStatus.Paid,
+    });
+  });
+
+  it('reports a close after a link in the return scheme that is not the return link as unconfirmed', async () => {
+    browser.openAuthSessionAsync.mockImplementation(async () => {
+      emit('myapp://orders/42');
+      await wait(10);
+
+      return { type: 'dismiss' };
+    });
+
+    await expect(runBrowserCheckout(BOUND)).resolves.toMatchObject({
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.OutcomeUnknown,
+    });
+  });
+
+  it('reports a later paid result as not paid after an app link that says success=1', async () => {
+    browser.openAuthSessionAsync.mockImplementation(async () => {
+      emit('myapp://orders/42?success=1');
+      emit(`${RETURN_URL}?success=1&invoice_id=4512`);
+      await wait(10);
+
+      return { type: 'dismiss' };
+    });
+
+    await expect(runBrowserCheckout(BOUND)).resolves.toMatchObject({
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.OutcomeUnknown,
+    });
+  });
+
+  it('keeps a paid result after an app link that does not say success=1', async () => {
+    browser.openAuthSessionAsync.mockImplementation(async () => {
+      emit('myapp://orders/42');
+      emit(`${RETURN_URL}?success=1&invoice_id=4512`);
+      await wait(10);
+
+      return { type: 'dismiss' };
+    });
+
+    await expect(runBrowserCheckout(BOUND)).resolves.toMatchObject({
+      status: CheckoutStatus.Paid,
+    });
+  });
+
+  it('reports a later paid result as not paid after a sheet URL that says success=1 and is not the return link', async () => {
+    browser.openAuthSessionAsync.mockImplementation(async () => {
+      setTimeout(() => emit(`${RETURN_URL}?success=1&invoice_id=4512`), 30);
+
+      return { type: 'success', url: 'https://pay.getpayin.com/checkout/abc?success=1' };
+    });
+
+    await expect(runBrowserCheckout(BOUND)).resolves.toMatchObject({
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.OutcomeUnknown,
+    });
+  });
+
   it('passes over a sheet URL naming another invoice', async () => {
     browser.openAuthSessionAsync.mockResolvedValue({
       type: 'success',
@@ -266,6 +353,55 @@ describe('a checkout bound to its own invoice', () => {
 
     await expect(runBrowserCheckout(BOUND)).resolves.toMatchObject({
       code: CheckoutResultCode.OutcomeUnknown,
+    });
+  });
+});
+
+describe('a checkout that expects a return state', () => {
+  const STATE = 'k3-9_Zq';
+  const EXPECTING: CheckoutRequest = {
+    checkoutUrl: 'https://pay.getpayin.com/checkout/abc?invoice_id=4512',
+    options: { returnUrl: RETURN_URL, expectedReturnState: STATE },
+  };
+
+  /**
+   * A page or app on the phone can open the return scheme with the right invoice and an
+   * outcome of its own. Only the real link carries the state, so the other one is passed
+   * over and the real one is still read.
+   */
+  it('passes a link without the state over and still answers its own', async () => {
+    browser.openAuthSessionAsync.mockImplementation(async () => {
+      emit(`${RETURN_URL}?success=0&invoice_id=4512&message=Declined`);
+      emit(`${RETURN_URL}?success=1&invoice_id=4512&state=${STATE}`);
+      await wait(10);
+
+      return { type: 'dismiss' };
+    });
+
+    await expect(runBrowserCheckout(EXPECTING)).resolves.toMatchObject({
+      status: CheckoutStatus.Paid,
+    });
+  });
+
+  it('passes over a sheet URL carrying another state', async () => {
+    browser.openAuthSessionAsync.mockResolvedValue({
+      type: 'success',
+      url: `${RETURN_URL}?success=1&invoice_id=4512&state=guess`,
+    });
+
+    await expect(runBrowserCheckout(EXPECTING)).resolves.toMatchObject({
+      code: CheckoutResultCode.OutcomeUnknown,
+    });
+  });
+
+  it('takes a sheet URL carrying the state', async () => {
+    browser.openAuthSessionAsync.mockResolvedValue({
+      type: 'success',
+      url: `${RETURN_URL}?success=1&invoice_id=4512&state=${STATE}`,
+    });
+
+    await expect(runBrowserCheckout(EXPECTING)).resolves.toMatchObject({
+      status: CheckoutStatus.Paid,
     });
   });
 });

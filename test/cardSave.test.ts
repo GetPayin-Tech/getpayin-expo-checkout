@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import { CardSaveStatus, cardSaveFromCheckout, isCardSaved, readCardSave } from '../src/cardSave';
+import { GetPayInConfigError } from '../src/errors';
 import { CheckoutResultCode, CheckoutStatus } from '../src/types';
 
 const RETURN_URL = 'myapp://payment-return';
 
-/** The link PayLink's app-return bridge sends after a verification run. */
+/** The link GetPayIn sends after a verification run. */
 function savedLink(query: string): string {
   return `${RETURN_URL}?${query}`;
 }
 
 describe('readCardSave', () => {
-  /*
+  /**
    * A verification leaves its invoice unpaid on purpose, so the payment rules would call
    * every successful save a failure. Only `success` says whether the card was vaulted.
    */
@@ -60,7 +61,7 @@ describe('readCardSave', () => {
     expect(save.status).toBe(CardSaveStatus.Saved);
   });
 
-  /* A run that was refused names no invoice worth binding, so binding is not applied. */
+  /** A run that was refused names no invoice worth binding, so binding is not applied. */
   it('leaves a refusal alone when it was opened for another invoice', () => {
     const save = readCardSave(savedLink('success=0&invoice_id=9999'), 4512);
 
@@ -86,7 +87,7 @@ describe('cardSaveFromCheckout', () => {
     expect(save.message).toBe('The payer closed the checkout.');
   });
 
-  /*
+  /**
    * The checkout reader has already decided an unpaid invoice is not a success, which for
    * a verification run is backwards, so the save is read off the raw link instead.
    */
@@ -126,5 +127,36 @@ describe('cardSaveFromCheckout', () => {
     );
 
     expect(save.code).toBe(CheckoutResultCode.WrongInvoice);
+  });
+});
+
+describe('an expected return state on a card save', () => {
+  const asAnyState = 'state-1' as never;
+
+  it('is refused by readCardSave, which can never see one on the link', () => {
+    expect(() =>
+      readCardSave(savedLink('success=1&invoice_id=4512'), undefined, asAnyState),
+    ).toThrow(GetPayInConfigError);
+  });
+
+  it('is refused by cardSaveFromCheckout', () => {
+    const checkout = {
+      status: CheckoutStatus.Paid,
+      returnUrl: savedLink('success=1&invoice_id=4512'),
+    };
+
+    expect(() => cardSaveFromCheckout(checkout, undefined, asAnyState)).toThrow(
+      GetPayInConfigError,
+    );
+  });
+
+  it('is refused even for a checkout that has no link to read', () => {
+    expect(() =>
+      cardSaveFromCheckout({ status: CheckoutStatus.Cancelled }, undefined, asAnyState),
+    ).toThrow(GetPayInConfigError);
+  });
+
+  it('reads a save with none given, as before', () => {
+    expect(readCardSave(savedLink('success=1&invoice_id=4512')).status).toBe(CardSaveStatus.Saved);
   });
 });

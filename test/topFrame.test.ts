@@ -6,7 +6,7 @@ import { isTopFrameRequest, toNavigationRequest } from '../src/webview/topFrame'
 
 const RETURN_URL = 'myapp://payment-return';
 
-/** The return link exactly as GetPayIn's app-return bridge sends it. */
+/** The return link exactly as GetPayIn sends it. */
 const PAID_RETURN =
   'myapp://payment-return?success=1&invoice_id=4512&invoice_status=PAID&message=Paid&signature=abc';
 
@@ -21,7 +21,9 @@ describe('isTopFrameRequest', () => {
     }
   });
 
-  // react-native-webview 14 leaves the flag out of every Android request, debug or release.
+  /**
+   * react-native-webview 14 leaves the flag out of every Android request, debug or release.
+   */
   it('reads a missing flag on Android as the page itself', () => {
     expect(isTopFrameRequest({}, 'android')).toBe(true);
   });

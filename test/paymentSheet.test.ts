@@ -15,6 +15,7 @@ vi.mock('expo-web-browser', () => ({
   dismissAuthSession: vi.fn(),
   dismissBrowser: vi.fn(),
 }));
+vi.mock('expo-constants', () => ({ default: { expoConfig: null } }));
 vi.mock('expo-linking', () => ({
   addEventListener: () => ({ remove: () => {} }),
   getInitialURL: () => Promise.resolve(null),
@@ -92,7 +93,7 @@ describe('GetPayInPaymentSheet.show', () => {
     ).rejects.toBeInstanceOf(GetPayInConfigError);
   });
 
-  /* The checkout URL names the invoice it was raised for, and /init always puts it there. */
+  /** The checkout URL names the invoice it was raised for, and /init always puts it there. */
   it('binds the sheet to the invoice its own session names', async () => {
     const seen: PaymentSheetConfiguration[] = [];
 
@@ -105,6 +106,66 @@ describe('GetPayInPaymentSheet.show', () => {
     await GetPayInPaymentSheet.show(configuration());
 
     expect(seen[0]?.expectedInvoiceId).toBe('4512');
+  });
+
+  it('binds the sheet to the invoice /init reported when the checkout URL names none', async () => {
+    const seen: PaymentSheetConfiguration[] = [];
+
+    present(async (config) => {
+      seen.push(config);
+
+      return { status: CheckoutStatus.Paid };
+    });
+
+    await GetPayInPaymentSheet.show(
+      configuration({
+        session: {
+          ...SESSION,
+          checkoutUrl: 'https://pay.getpayin.com/checkout/abc',
+          invoiceId: 7001,
+        },
+      }),
+    );
+
+    expect(seen[0]?.expectedInvoiceId).toBe(7001);
+  });
+
+  it('binds nothing from a session invoice id nothing can read', async () => {
+    const seen: PaymentSheetConfiguration[] = [];
+
+    present(async (config) => {
+      seen.push(config);
+
+      return { status: CheckoutStatus.Paid };
+    });
+
+    await GetPayInPaymentSheet.show(
+      configuration({
+        session: {
+          ...SESSION,
+          checkoutUrl: 'https://pay.getpayin.com/checkout/abc',
+          invoiceId: '',
+        },
+      }),
+    );
+
+    expect(seen[0]?.expectedInvoiceId).toBeUndefined();
+  });
+
+  it('keeps the invoice the integrator named over the session invoice', async () => {
+    const seen: PaymentSheetConfiguration[] = [];
+
+    present(async (config) => {
+      seen.push(config);
+
+      return { status: CheckoutStatus.Paid };
+    });
+
+    await GetPayInPaymentSheet.show(
+      configuration({ expectedInvoiceId: 9999, session: { ...SESSION, invoiceId: 7001 } }),
+    );
+
+    expect(seen[0]?.expectedInvoiceId).toBe(9999);
   });
 
   it('keeps the invoice the integrator named', async () => {
@@ -121,8 +182,8 @@ describe('GetPayInPaymentSheet.show', () => {
     expect(seen[0]?.expectedInvoiceId).toBe(9999);
   });
 
-  /*
-   * A payment opened with `tokenize` keeps nothing unless the payer agrees on PayLink's
+  /**
+   * A payment opened with `tokenize` keeps nothing unless the payer agrees on GetPayIn's
    * own row, and that row is only drawn for a sheet told to keep the card.
    */
   it('says so when the card save it was opened for was not asked for', async () => {
@@ -156,7 +217,7 @@ describe('GetPayInPaymentSheet.show', () => {
     expect(notes).toEqual([]);
   });
 
-  /* A sheet and a checkout are two ways of taking one payment, not two payments. */
+  /** A sheet and a checkout are two ways of taking one payment, not two payments. */
   it('holds the same guard the hosted checkout holds', async () => {
     let release = (): void => {};
 

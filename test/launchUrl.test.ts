@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /*
  * The app's return scheme is public: any web page, message or other app on the phone can
- * invoke it. A link planted that way cold-starts the app, and `getInitialURL()` keeps
+ * invoke it. A link sent that way cold-starts the app, and `getInitialURL()` keeps
  * returning it for the life of the process. If a later checkout were allowed to read it,
- * the package would report that checkout as paid, with an invoice id the attacker chose.
+ * the package would report that checkout as paid, with an invoice id the link chose.
  *
  * The module is imported fresh in each test so the launch URL is read at the point the
  * test has arranged it, which is what happens on a real launch.
@@ -51,7 +51,7 @@ beforeEach(() => {
 
 describe('the link the app was launched with', () => {
   it('never settles a checkout opened later in the same process', async () => {
-    linking.initialUrl.current = `${RETURN_URL}?success=1&invoice_id=INV-ATTACKER`;
+    linking.initialUrl.current = `${RETURN_URL}?success=1&invoice_id=INV-OTHER`;
 
     const watchForReturnUrl = await importWatcher();
     await flush();
@@ -65,7 +65,7 @@ describe('the link the app was launched with', () => {
   });
 
   it('does not block a genuine link that arrives while the checkout is open', async () => {
-    linking.initialUrl.current = `${RETURN_URL}?success=1&invoice_id=INV-ATTACKER`;
+    linking.initialUrl.current = `${RETURN_URL}?success=1&invoice_id=INV-OTHER`;
 
     const watchForReturnUrl = await importWatcher();
     await flush();
@@ -81,7 +81,7 @@ describe('the link the app was launched with', () => {
     watcher.stop();
   });
 
-  it('accepts an intent URL that differs from the launch URL, as a recreated activity sends', async () => {
+  it('does not read an intent URL that is already there when the watcher starts', async () => {
     linking.initialUrl.current = null;
 
     const watchForReturnUrl = await importWatcher();
@@ -94,7 +94,7 @@ describe('the link the app was launched with', () => {
     const watcher = watchForReturnUrl(RETURN_URL, onMatch);
     await flush();
 
-    expect(onMatch).toHaveBeenCalledExactlyOnceWith(recreated);
+    expect(onMatch).not.toHaveBeenCalled();
     watcher.stop();
   });
 

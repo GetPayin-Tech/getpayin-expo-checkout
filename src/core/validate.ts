@@ -1,5 +1,6 @@
 import { GetPayInConfigError } from '../errors';
 import { invoiceIdFrom } from './invoiceId';
+import { RETURN_STATE_PATTERN } from './returnUrl';
 import { parseUrl } from './url';
 
 /**
@@ -73,6 +74,30 @@ export function assertExpectedInvoiceId(expectedInvoiceId: unknown): string | un
     'expectedInvoiceId must be the invoice_id your server received from init, as text or a ' +
       `safe integer; received ${describeValue(expectedInvoiceId)}. Leave it out only if you ` +
       'have no invoice id at all.',
+  );
+}
+
+/**
+ * Checks the `return_state` a checkout expects, and hands back the text it is compared as.
+ *
+ * Only `undefined` means "no state expected". Anything else that is not 1 to 128 letters,
+ * digits, `-` and `_` is refused, because taking it as "not given" would turn off the
+ * check the app asked for, and a value the server would never have accepted could never
+ * match a link.
+ */
+export function assertExpectedReturnState(expectedReturnState: unknown): string | undefined {
+  if (expectedReturnState === undefined) {
+    return undefined;
+  }
+
+  if (typeof expectedReturnState === 'string' && RETURN_STATE_PATTERN.test(expectedReturnState)) {
+    return expectedReturnState;
+  }
+
+  throw new GetPayInConfigError(
+    'expectedReturnState must be the return_state your server sent to init: 1 to 128 ' +
+      `letters, digits, "-" and "_"; received ${describeValue(expectedReturnState)}. Leave it ` +
+      'out only if you sent none.',
   );
 }
 

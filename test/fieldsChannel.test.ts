@@ -23,7 +23,7 @@ function inPage(script: string, host?: { postMessage: (raw: string) => void }): 
 }
 
 describe('fieldsChannelShim', () => {
-  /*
+  /**
    * The page posts through a channel named on the window, which is what a Flutter channel
    * looks like. Putting the React Native bridge behind that name is what lets both
    * packages ask merchants to host one page.
@@ -58,7 +58,7 @@ describe('fieldsChannelShim', () => {
 });
 
 describe('startAnswerCommand', () => {
-  /*
+  /**
    * The wrapper is composed around the real start command, so a start command that stops
    * being one expression is caught here rather than by every charge in the field.
    */
@@ -79,7 +79,7 @@ describe('startAnswerCommand', () => {
     expect(readStartAnswer(posted[0] as string)).toEqual({ started: true, pageKey: 'k1' });
   });
 
-  /* Without the catch the command would leave before posting, and the box would wait. */
+  /** Without the catch the command would leave before posting, and the box would wait. */
   it('answers even when starting the fields throws', () => {
     const window: Record<string, unknown> = {};
     const posted: string[] = [];
@@ -116,7 +116,7 @@ describe('startAnswerCommand', () => {
     expect(posted).toHaveLength(1);
   });
 
-  /* A React Native web view reports nothing back, so the page says it on the channel. */
+  /** A React Native web view reports nothing back, so the page says it on the channel. */
   it('posts that the page had the card page’s script', () => {
     const script = `${fieldsChannelShim()}\n${startAnswerCommand('!!(window.__paylinkHost && true);')}`;
     const posted = inPage(script, { postMessage: () => {} });

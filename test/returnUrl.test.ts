@@ -47,11 +47,13 @@ describe('matchesReturnUrl', () => {
   });
 });
 
+/**
+ * The paid link is built the way GetPayIn builds it.
+ */
 describe('readCheckoutResult', () => {
-  // The link exactly as GetPayIn's app-return bridge builds it (http_build_query).
   const PAID_LINK =
     'myapp://payment-return?success=1&invoice_id=4512&invoice_status=PAID' +
-    '&message=Payment+completed&signature=c2lnbmF0dXJl&auth_code=831204';
+    '&message=Payment+completed&signature=c2lnbmF0dXJl&extra=831204';
 
   it("reads GetPayIn's paid return link", () => {
     const result = readCheckoutResult(PAID_LINK);
@@ -150,10 +152,10 @@ describe('readCheckoutResult', () => {
     expect(result.returnUrl).toBe('nonsense');
   });
 
-  /*
+  /**
    * GetPayIn's bridge always sends a message, so without a code of its own an unreadable
    * link would arrive looking exactly like a genuine decline — and nothing would be left
-   * to alert on when the backend and this reader stop agreeing about the link's shape.
+   * to alert on when GetPayIn and this reader stop agreeing about the link's shape.
    */
   it('marks an unreadable link with a code a genuine decline does not carry', () => {
     const unreadable = readCheckoutResult(
@@ -185,7 +187,7 @@ describe('readCheckoutResult', () => {
 
   it.each([
     ['a repeated signature, which is what a server disambiguates on', 'signature=a&signature=b'],
-    ['a repeated field GetPayIn adds later', 'auth_code=1&auth_code=2'],
+    ['a repeated field GetPayIn adds later', 'extra=1&extra=2'],
   ])('treats a link that repeats %s as unreadable', (_label, extra) => {
     const result = readCheckoutResult(`myapp://payment-return?success=1&invoice_id=4512&${extra}`);
 
@@ -193,7 +195,7 @@ describe('readCheckoutResult', () => {
     expect(result.code).toBe(CheckoutResultCode.UnreadableReturnLink);
   });
 
-  /*
+  /**
    * A server checking the signature over the raw query string reads these names one way
    * and a reader that folds case, ignores separators or decodes names reads them another.
    * The link is refused rather than read differently by the two.
@@ -265,7 +267,7 @@ describe('readReturnInvoiceId', () => {
     expect(readReturnInvoiceId('myapp://payment-return?success=1&invoice_id=4512')).toBe('4512');
   });
 
-  /* Said even by a link whose result cannot be read: it still says which checkout it is for. */
+  /** Said even by a link whose result cannot be read: it still says which checkout it is for. */
   it('reads it from a link whose status cannot be read', () => {
     expect(readReturnInvoiceId('myapp://payment-return?success=yes&invoice_id=4512')).toBe('4512');
   });
@@ -326,7 +328,7 @@ describe('invoiceBoundTo', () => {
     );
   });
 
-  /* Binding to nothing beats binding to something unreadable: the checkout can still answer. */
+  /** Binding to nothing beats binding to something unreadable: the checkout can still answer. */
   it('binds to nothing when neither names an invoice that can be read', () => {
     expect(invoiceBoundTo(undefined, 'https://pay.getpayin.com/checkout/abc')).toBeUndefined();
     expect(
@@ -336,7 +338,7 @@ describe('invoiceBoundTo', () => {
 });
 
 describe('readReturnClaim', () => {
-  /* The claim is what the link says; whether an unpaid invoice is a failure is the caller's. */
+  /** The claim is what the link says; whether an unpaid invoice is a failure is the caller's. */
   it('reports an unpaid invoice as the link sent it, with no downgrade', () => {
     const claim = readReturnClaim('myapp://payment-return?success=1&invoice_status=VOIDED');
 
@@ -352,7 +354,7 @@ describe('readReturnClaim', () => {
 });
 
 describe('a field name holding a bracket or a control character', () => {
-  /*
+  /**
    * A server checking the signature over the raw query may read such a name as one of the
    * four, so the link is refused rather than read one way here and another way there.
    */
@@ -370,7 +372,7 @@ describe('a field name holding a bracket or a control character', () => {
 });
 
 describe('settlePaidClaim', () => {
-  /* A charge's answer is this payer's card being refused, not another invoice's result. */
+  /** A charge's answer is this payer's card being refused, not another invoice's result. */
   it('leaves a refusal alone, whatever invoice it names', () => {
     const declined = settlePaidClaim(
       { status: CheckoutStatus.NotPaid, invoiceId: '9999', message: 'Declined' },
@@ -396,7 +398,7 @@ describe('settlePaidClaim', () => {
     ).toMatchObject({ status: CheckoutStatus.Paid });
   });
 
-  /* Only PAID is paid, before any question of which invoice it was. */
+  /** Only PAID is paid, before any question of which invoice it was. */
   it('refuses a payment whose invoice is not paid in full', () => {
     expect(
       settlePaidClaim(

@@ -52,15 +52,60 @@ type ShouldStartLoadRequest = WebViewNavigation & { readonly isTopFrame?: boolea
  * Nothing is injected into the page and no page-to-app messaging is registered, because
  * WebKit turns Apple Pay off on any page the host app has added scripts to.
  *
- * An unusable `checkoutUrl`, `returnUrl` or `expectedInvoiceId` is reported through
- * `onLoadError` rather than thrown (see `buildCheckoutSource`). They arrive from a server at
- * runtime, and a bad one should not take the screen down with it.
+ * An unusable `checkoutUrl`, `returnUrl`, `expectedInvoiceId` or `expectedReturnState` is
+ * reported through `onLoadError` rather than thrown (see `buildCheckoutSource`). They arrive
+ * from a server at runtime, and a bad one should not take the screen down with it.
+ *
+ * The fallback state holds the page an `intent:` link named for when no app took it, once
+ * nothing has. The web view navigates by its source, so a fallback is loaded by holding it
+ * here rather than by calling the view. It is kept with the checkout it was named in, and a
+ * new checkout starts on its own page: a bank's fallback belongs to the payment it came from,
+ * not to the next one.
+ *
+ * The latest ref holds everything the navigation handler reads when a navigation happens
+ * rather than while rendering, so a fresh inline callback or a changed message does not
+ * rebuild it.
+ *
+ * The session is one object per checkout, which is what the navigation handler is keyed to.
+ *
+ * The active ref is built on first use per checkout, not during render, and kept until the
+ * checkout changes. The handler completes at most once, so it has to be rebuilt when the
+ * checkout changes and must NOT be rebuilt merely because the caller passed a fresh inline
+ * `onComplete`: that would reset the latch and report one payment twice. The callbacks
+ * therefore reach it through a ref, which is read when a navigation happens rather than while
+ * rendering.
+ *
+ * The handToPhone callback hands a URL to the phone, or for an `intent:` link, the app it
+ * names, then its page. No app answers to `intent:` as written, so it is read the way Chrome
+ * reads it, under the same rules as every other link. What the phone cannot open is shown to
+ * the payer. The phone answers later. By then the app may have swapped in another checkout,
+ * or taken this one away, and this bank's page belongs to neither: it is loaded only into the
+ * checkout it came from, while that one is still on screen.
+ *
+ * The loaded ref is true until the page has finished loading once, which an HTTP error is
+ * read against.
+ *
+ * The reportLoadFailure callback shows the payer the page could not be loaded, and says the
+ * page has stopped loading.
+ *
+ * The handleError callback treats a resource error as the page failing only when it is the
+ * page's own. A sub-frame that fails, such as an analytics beacon on the issuer's 3-D Secure
+ * page, does not take a working checkout down with it. A load the web view stopped because
+ * another replaced it is not a failure at all: one bank redirect does that to another during
+ * a challenge, and reading it as a failure would put an error over a payment that is still
+ * going.
+ *
+ * The handleHttpError callback treats an HTTP error as one the page makes for every request
+ * it sends. The status of some third-party script must not blank out a checkout that loaded,
+ * so only an error carrying the page's own address, or, where the platform names none, one
+ * that arrives before the page has ever finished, is the page refusing to load.
  */
 export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JSX.Element {
   const {
     checkoutUrl,
     returnUrl,
     expectedInvoiceId,
+    expectedReturnState,
     loadErrorMessage,
     linkErrorMessage,
     onComplete,
@@ -70,22 +115,10 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
   } = props;
   const [loading, setLoading] = useState(true);
 
-  /**
-   * The page an `intent:` link named for when no app took it, once nothing has.
-   *
-   * The web view navigates by its source, so a fallback is loaded by holding it here
-   * rather than by calling the view. It is kept with the checkout it was named in, and a
-   * new checkout starts on its own page: a bank's fallback belongs to the payment it came
-   * from, not to the next one.
-   */
   const [fallback, setFallback] = useState<
     { readonly session: CheckoutSource; readonly page: string } | undefined
   >(undefined);
 
-  /*
-   * Everything the navigation handler reads when a navigation happens rather than while
-   * rendering, so a fresh inline callback or a changed message does not rebuild it.
-   */
   const latest = useRef({
     onComplete,
     onLoadError,
@@ -106,10 +139,9 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
     };
   }, [onComplete, onLoadError, onPageLoaded, onPassedOver, loadErrorMessage, linkErrorMessage]);
 
-  /** One object per checkout, which is what the navigation handler is keyed to. */
   const session = useMemo<CheckoutSource>(
-    () => buildCheckoutSource(checkoutUrl, returnUrl, expectedInvoiceId),
-    [checkoutUrl, returnUrl, expectedInvoiceId],
+    () => buildCheckoutSource(checkoutUrl, returnUrl, expectedInvoiceId, expectedReturnState),
+    [checkoutUrl, returnUrl, expectedInvoiceId, expectedReturnState],
   );
 
   const platformProps = useMemo(() => buildCheckoutWebViewProps(Platform.OS), []);
@@ -124,29 +156,10 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
     }
   }, [session]);
 
-  /*
-   * Built on first use per checkout, not during render, and kept until the checkout
-   * changes.
-   *
-   * The handler completes at most once, so it has to be rebuilt when the checkout changes
-   * and must NOT be rebuilt merely because the caller passed a fresh inline `onComplete` —
-   * that would reset the latch and report one payment twice. The callbacks therefore reach
-   * it through a ref, which is read when a navigation happens rather than while rendering.
-   */
   const active = useRef<
     { session: CheckoutSource; handler: (request: NavigationRequest) => boolean } | undefined
   >(undefined);
 
-  /**
-   * Hands `url` to the phone, or for an `intent:` link, the app it names, then its page.
-   *
-   * No app answers to `intent:` as written, so it is read the way Chrome reads it, under
-   * the same rules as every other link. What the phone cannot open is shown to the payer.
-   *
-   * The phone answers later. By then the app may have swapped in another checkout, or
-   * taken this one away, and this bank's page belongs to neither: it is loaded only into
-   * the checkout it came from, while that one is still on screen.
-   */
   const handToPhone = useCallback(
     (url: string, forSession: CheckoutSource): void => {
       const intent = readIntentTargets(url, {
@@ -196,6 +209,9 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
           ...(session.expectedInvoiceId === undefined
             ? {}
             : { expectedInvoiceId: session.expectedInvoiceId }),
+          ...(session.expectedReturnState === undefined
+            ? {}
+            : { expectedReturnState: session.expectedReturnState }),
           ownSchemes,
           onComplete: (result) => latest.current.onComplete(result),
           onPassedOver: () => latest.current.onPassedOver?.(),
@@ -212,7 +228,6 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
     [session, ownSchemes, handToPhone],
   );
 
-  /** True until the page has finished loading once, which an HTTP error is read against. */
   const loaded = useRef(false);
 
   const handleLoadEnd = useCallback(() => {
@@ -221,7 +236,6 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
     latest.current.onPageLoaded?.();
   }, []);
 
-  /** Shows the payer the page could not be loaded, and says the page has stopped loading. */
   const reportLoadFailure = useCallback(() => {
     setLoading(false);
     loaded.current = true;
@@ -229,15 +243,6 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
     latest.current.onLoadError?.(fallbackText(latest.current.loadErrorMessage, LOAD_FAILED));
   }, []);
 
-  /**
-   * A resource error, which is the page failing only when it is the page's own.
-   *
-   * A sub-frame that fails — an analytics beacon on the issuer's 3-D Secure page — does
-   * not take a working checkout down with it, and a load the web view stopped because
-   * another replaced it is not a failure at all: one bank redirect does that to another
-   * during a challenge, and reading it as a failure would put an error over a payment that
-   * is still going.
-   */
   const handleError = useCallback(
     (event: LoadErrorEvent) => {
       if (isInterruptedLoad(event.nativeEvent.code)) {
@@ -249,13 +254,6 @@ export function GetPayInCheckoutView(props: GetPayInCheckoutViewProps): React.JS
     [reportLoadFailure],
   );
 
-  /**
-   * An HTTP error, which is reported for every request the page makes.
-   *
-   * The status of some third-party script must not blank out a checkout that loaded, so
-   * only an error carrying the page's own address — or, where the platform names none,
-   * one that arrives before the page has ever finished — is the page refusing to load.
-   */
   const handleHttpError = useCallback(
     (event: HttpErrorEvent) => {
       const failedUrl = event.nativeEvent.url;

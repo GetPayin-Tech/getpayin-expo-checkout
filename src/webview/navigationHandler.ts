@@ -1,5 +1,11 @@
-import { classifyNavigation } from '../core/navigation';
-import { resolveReturn, returnLinkAnswers } from '../core/returnUrl';
+import { classifyNavigation, isOwnSchemeLink } from '../core/navigation';
+import {
+  afterPaidLinkPassedOver,
+  matchesReturnUrl,
+  resolveReturn,
+  returnLinkAnswers,
+  returnLinkSaysPaid,
+} from '../core/returnUrl';
 import type { CheckoutResult } from '../types';
 
 /**
@@ -20,6 +26,9 @@ export interface NavigationHandlerOptions {
   readonly returnUrl: string;
   readonly expectedInvoiceId?: string | number;
 
+  /** The `return_state` a return link has to carry to be this checkout's answer. */
+  readonly expectedReturnState?: string;
+
   /**
    * Every other scheme the host app answers to; refused like the return link's scheme.
    * Build it with `hostAppSchemes()`, which reads them from the app config.
@@ -30,7 +39,9 @@ export interface NavigationHandlerOptions {
   readonly onExternal: (url: string) => void;
 
   /**
-   * Called when a return link named another invoice, or none, and was passed over.
+   * Called when a return link named another invoice, or none, or did not carry the expected
+   * `return_state`, and was passed over. Also called for a link in the return scheme or one
+   * of the app's own schemes that is not the exact return link.
    *
    * The checkout is still open and still waiting for its own link. Nothing has to be done
    * about it; it is here so a screen can report a close it cannot confirm, rather than a
@@ -50,31 +61,44 @@ export interface NavigationHandlerOptions {
  * Each handler completes at most once. The return link can reach a live web view more
  * than once — a redirect followed by the payer's own back navigation, for instance — and a
  * second result for one checkout would be reported as a second payment.
+ *
+ * Once the checkout has passed over a return link that says `success=1`, a later paid result
+ * is reported as `not_paid` with `outcome_unknown`.
  */
 export function createNavigationHandler(
   options: NavigationHandlerOptions,
 ): (request: NavigationRequest) => boolean {
   let completed = false;
+  let paidLinkPassedOver = false;
 
   return (request: NavigationRequest): boolean => {
-    const decision = classifyNavigation(request.url, {
+    const context = {
       returnUrl: options.returnUrl,
       ownSchemes: options.ownSchemes,
       isTopFrame: request.isTopFrame,
-    });
+    };
+    const decision = classifyNavigation(request.url, context);
 
     if (decision === 'return') {
-      if (!completed && !returnLinkAnswers(request.url, options.expectedInvoiceId)) {
+      if (
+        !completed &&
+        !returnLinkAnswers(request.url, options.expectedInvoiceId, options.expectedReturnState)
+      ) {
+        paidLinkPassedOver = paidLinkPassedOver || returnLinkSaysPaid(request.url);
         options.onPassedOver?.();
       } else if (!completed) {
         completed = true;
-        options.onComplete(
-          resolveReturn(request.url, {
-            ...(options.expectedInvoiceId === undefined
-              ? {}
-              : { expectedInvoiceId: options.expectedInvoiceId }),
-          }),
-        );
+
+        const result = resolveReturn(request.url, {
+          ...(options.expectedInvoiceId === undefined
+            ? {}
+            : { expectedInvoiceId: options.expectedInvoiceId }),
+          ...(options.expectedReturnState === undefined
+            ? {}
+            : { expectedReturnState: options.expectedReturnState }),
+        });
+
+        options.onComplete(paidLinkPassedOver ? afterPaidLinkPassedOver(result) : result);
       }
 
       return false;
@@ -84,6 +108,15 @@ export function createNavigationHandler(
       options.onExternal(request.url);
 
       return false;
+    }
+
+    if (
+      decision === 'block' &&
+      !completed &&
+      (matchesReturnUrl(request.url, options.returnUrl) || isOwnSchemeLink(request.url, context))
+    ) {
+      paidLinkPassedOver = paidLinkPassedOver || returnLinkSaysPaid(request.url);
+      options.onPassedOver?.();
     }
 
     return decision === 'load';

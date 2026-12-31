@@ -11,27 +11,45 @@ import {
 } from './url';
 
 /*
- * The fields of GetPayIn's return link, as the backend's app-return bridge builds it:
+ * The fields of GetPayIn's return link, as GetPayIn sends it:
  *
  *   myapp://payment-return?success=1&invoice_id=4512&invoice_status=PAID&message=…&signature=…
  *
- * `success` is `1` or `0`. Only `success`, `invoice_id`, `invoice_status` and `message` are
- * read. A reader that also accepted other names (`status`, `state`, `result`, …) would let
- * a field the backend adds later decide the outcome without anyone noticing.
+ * `success` is `1` or `0`. Only `success`, `invoice_id`, `invoice_status`, `message` and
+ * `external_reference` are read into a result, and `state` is read to check a link against
+ * the `return_state` the app expected. A reader that also accepted other names (`status`,
+ * `result`, …) would let a field GetPayIn adds later decide the outcome without anyone
+ * noticing.
  *
  * The names must match exactly and the values are taken as sent. A link that repeats any
- * field, or that carries a name only a looser reader would take for one of these four —
- * `Success`, `invoiceId`, `%73uccess` — is unreadable. That keeps this reader and a server
+ * field, or that carries a name only a looser reader would take for one of these, such as
+ * `Success`, `invoiceId` or `%73uccess`, is unreadable. That keeps this reader and a server
  * that checks the link's `signature` from ever reading different values out of the same
- * link: a looser reader (any case, first copy wins) could report invoice B as paid from a
- * link whose signature is genuine for invoice A. None of this stops a forged link from
- * saying `success=1`; that is what the `invoice.paid` webhook on the server is for.
+ * link. None of this proves a payment happened; that is what the `invoice.paid` webhook on
+ * the server is for.
  */
 const SUCCESS_KEY = 'success';
 const INVOICE_KEY = 'invoice_id';
 const INVOICE_STATUS_KEY = 'invoice_status';
 const MESSAGE_KEY = 'message';
-const READ_KEYS = new Set([SUCCESS_KEY, INVOICE_KEY, INVOICE_STATUS_KEY, MESSAGE_KEY]);
+const EXTERNAL_REFERENCE_KEY = 'external_reference';
+const STATE_KEY = 'state';
+const READ_KEYS = new Set([
+  SUCCESS_KEY,
+  INVOICE_KEY,
+  INVOICE_STATUS_KEY,
+  MESSAGE_KEY,
+  EXTERNAL_REFERENCE_KEY,
+  STATE_KEY,
+]);
+
+/**
+ * What a `return_state` can be: 1 to 128 letters, digits, `-` and `_`.
+ *
+ * The server refuses anything else on `/init`, and none of those characters is ever
+ * percent-encoded, so the value a link carries is byte for byte the value that was sent.
+ */
+export const RETURN_STATE_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
 /**
  * The read keys with case and separators collapsed, for spotting a name that is not one of
@@ -54,6 +72,9 @@ const UNREADABLE_MESSAGE =
 const WRONG_INVOICE_MESSAGE =
   'The return link named a different invoice from the one this checkout was opened for, ' +
   "so it is not this checkout's result.";
+
+const WRONG_RETURN_STATE_MESSAGE =
+  "The return link did not carry the return state this checkout was opened with, so it is not this checkout's result.";
 
 const UNEXPECTED_STATUS_MESSAGE =
   'The checkout reported the invoice as something other than paid in full. Confirm it on ' +
@@ -102,14 +123,14 @@ function hasUnsafeCharacter(name: string): boolean {
 }
 
 /**
- * True when a field name is not one of the four read, yet collapses onto one of them.
+ * True when a field name is not one of those read, yet collapses onto one of them.
  *
  * `Success`, `INVOICE_ID`, `invoiceId` and `%73uccess` all reach a reader that folds case,
  * ignores separators or decodes names before matching. A server verifying the signature
  * over the raw query string would not see them as those fields, so the link is refused
  * rather than read one way here and another way there. A name with a bracket or a control
  * character in it, written or encoded, is refused too, because a server may read it as one
- * of the four.
+ * of them.
  */
 function hasAmbiguousName(names: readonly string[]): boolean {
   return names.some(
@@ -155,8 +176,8 @@ function unreadableResult(url: string): CheckoutResult {
  * Refuses a `paid` whose `invoice_status` is not `PAID`.
  *
  * Only a downgrade, never an upgrade: a `success=0` carrying `invoice_status=PAID` stays
- * `not_paid`. A link with no `invoice_status` at all is left as it was, so a backend that
- * stops sending the field does not turn every payment into a failure.
+ * `not_paid`. A link with no `invoice_status` at all is left as it was, so a change that
+ * stops GetPayIn sending the field does not turn every payment into a failure.
  */
 function bindToInvoiceStatus(result: CheckoutResult): CheckoutResult {
   if (result.status !== CheckoutStatus.Paid || result.invoiceStatus === undefined) {
@@ -200,12 +221,14 @@ export function readReturnClaim(url: string): CheckoutResult {
   const invoiceId = readField(params, INVOICE_KEY);
   const invoiceStatus = readField(params, INVOICE_STATUS_KEY);
   const message = readMessage(params);
+  const externalReference = readField(params, EXTERNAL_REFERENCE_KEY);
 
   return {
     status,
     ...(invoiceId === undefined ? {} : { invoiceId }),
     ...(invoiceStatus === undefined ? {} : { invoiceStatus }),
     ...(message === undefined ? {} : { message }),
+    ...(externalReference === undefined ? {} : { externalReference }),
     returnUrl: url,
   };
 }
@@ -235,10 +258,56 @@ export function readReturnInvoiceId(url: string): string | undefined {
 }
 
 /**
+ * The `state` a return link carries, or `undefined` when it carries none the server could
+ * have sent.
+ *
+ * That is `undefined` for a state given twice, for a name only a looser reader would take
+ * for `state` (`State`, `%73tate`), and for a value that is not 1 to 128 letters, digits,
+ * `-` and `_`. The link is read the way a server checking it reads it, so a link cannot show
+ * this reader one value and another reader a different one.
+ */
+export function readReturnState(url: string): string | undefined {
+  const query = parseUrl(url)?.query ?? '';
+  const values = readQuery(query).get(STATE_KEY);
+  const otherNames = rawQueryNames(query).some(
+    (name) =>
+      name !== STATE_KEY &&
+      (normalizeToken(name) === STATE_KEY ||
+        normalizeToken(decodeQueryComponent(name)) === STATE_KEY),
+  );
+
+  if (otherNames || values === undefined || values.length !== 1) {
+    return undefined;
+  }
+
+  const value = values[0] ?? '';
+
+  return RETURN_STATE_PATTERN.test(value) ? value : undefined;
+}
+
+/**
+ * Whether a link carries the `return_state` the app expected.
+ *
+ * Any link passes when none was expected. With one expected, a link carrying another state,
+ * or none, fails: it is not the answer to the payment this app started. The state is not a
+ * signature. It is a value only the merchant's server and this app know, so a link from
+ * another app or a web page does not carry it.
+ */
+export function returnStateMatches(url: string, expectedReturnState?: string): boolean {
+  if (expectedReturnState === undefined) {
+    return true;
+  }
+
+  const carried = readReturnState(url);
+
+  return carried !== undefined && carried === expectedReturnState;
+}
+
+/**
  * Whether a return link can be the answer of a checkout bound to `expectedInvoiceId`.
  *
  * A link reaches a checkout whether it is that checkout's or not: a late one from an
- * earlier checkout, or a made-up one. Bound to an invoice, a link naming another invoice,
+ * earlier checkout, or one from another app. Bound to an invoice, a link naming another invoice,
  * or none, is not this checkout answering, paid or not. Taken, it would end the checkout
  * the payer is still in with a decline or `wrong_invoice` while the real payment may yet
  * finish, so every checkout passes over it and goes on waiting for its own. Unbound, every
@@ -246,8 +315,20 @@ export function readReturnInvoiceId(url: string): string | undefined {
  *
  * The invoice is read even from a link whose result cannot be: a server that cannot say
  * how the charge ended still names the invoice, and that link is this checkout's answer.
+ *
+ * A checkout that expects a `return_state` passes over a link that does not carry it, in the
+ * same way: a link some other app sent is not the answer, however well it names the
+ * invoice.
  */
-export function returnLinkAnswers(url: string, expectedInvoiceId?: string | number): boolean {
+export function returnLinkAnswers(
+  url: string,
+  expectedInvoiceId?: string | number,
+  expectedReturnState?: string,
+): boolean {
+  if (!returnStateMatches(url, expectedReturnState)) {
+    return false;
+  }
+
   if (expectedInvoiceId === undefined) {
     return true;
   }
@@ -301,9 +382,29 @@ export function invoiceBoundTo<T extends string | number>(
   return named !== undefined && invoiceIdFrom(named) !== undefined ? named : undefined;
 }
 
+/**
+ * The invoice a payment sheet is bound to when the app named none: the one `/init` reported.
+ *
+ * `expected` wins when it is given. An id nothing can read binds nothing, as in
+ * {@link invoiceBoundTo}.
+ */
+export function invoiceBoundToSession(
+  expected: string | number | undefined,
+  sessionInvoiceId: string | number | undefined,
+): string | number | undefined {
+  if (expected !== undefined) {
+    return expected;
+  }
+
+  return invoiceIdFrom(sessionInvoiceId) === undefined ? undefined : sessionInvoiceId;
+}
+
 /** What {@link resolveReturn} needs in order to turn a link into a result. */
 export interface ReturnResolution {
   readonly expectedInvoiceId?: string | number;
+
+  /** The `return_state` your server sent on `/init`, which the link has to carry. */
+  readonly expectedReturnState?: string;
 }
 
 /**
@@ -346,12 +447,41 @@ function bindPaymentToInvoice(
 }
 
 /**
+ * Refuses a claim of payment whose link does not carry the `return_state` that was expected.
+ *
+ * Only a claim of payment that came with a link, and for the reason a decline is left alone
+ * in {@link bindPaymentToInvoice}. A claim with no link, which is what a charge's answer over
+ * the card page's own channel can be, has nothing to check a state against.
+ */
+function bindPaymentToReturnState(
+  result: CheckoutResult,
+  expectedReturnState?: string,
+): CheckoutResult {
+  if (
+    expectedReturnState === undefined ||
+    result.status !== CheckoutStatus.Paid ||
+    result.returnUrl === undefined ||
+    returnStateMatches(result.returnUrl, expectedReturnState)
+  ) {
+    return result;
+  }
+
+  return {
+    ...result,
+    status: CheckoutStatus.NotPaid,
+    code: CheckoutResultCode.WrongReturnState,
+    message: WRONG_RETURN_STATE_MESSAGE,
+  };
+}
+
+/**
  * The rules every claim that an invoice was paid has to survive.
  *
  * Two sources make such a claim: the return link a hosted checkout comes back with, and
  * the payment message the card fields post. They are read differently — one is a URL, the
  * other is JSON — but what the claim has to survive is the same: only `PAID` is paid, and
- * a payment claimed for another invoice is refused.
+ * a payment claimed for another invoice is refused, and so is one whose link does not carry
+ * the `return_state` that was expected.
  *
  * A refusal is left as it was. A link and a charge differ there, and deliberately: a link
  * arrives from anywhere on the phone, so one that does not name this checkout's invoice
@@ -363,8 +493,12 @@ function bindPaymentToInvoice(
 export function settlePaidClaim(
   claim: CheckoutResult,
   expectedInvoiceId?: string | number,
+  expectedReturnState?: string,
 ): CheckoutResult {
-  return bindPaymentToInvoice(bindToInvoiceStatus(claim), expectedInvoiceId);
+  return bindPaymentToReturnState(
+    bindPaymentToInvoice(bindToInvoiceStatus(claim), expectedInvoiceId),
+    expectedReturnState,
+  );
 }
 
 /**
@@ -374,7 +508,36 @@ export function settlePaidClaim(
  * drift apart on what a given link means.
  */
 export function resolveReturn(url: string, options: ReturnResolution): CheckoutResult {
-  return settlePaidClaim(readCheckoutResult(url), options.expectedInvoiceId);
+  return settlePaidClaim(
+    readCheckoutResult(url),
+    options.expectedInvoiceId,
+    options.expectedReturnState,
+  );
+}
+
+/** True when the return link says `success=1`. */
+export function returnLinkSaysPaid(url: string): boolean {
+  return readReturnClaim(url).status === CheckoutStatus.Paid;
+}
+
+/**
+ * The result for a checkout that passed over a return link saying `success=1`.
+ *
+ * A paid result that comes after such a link is reported as `not_paid` with `outcome_unknown`.
+ * Any other result is returned as it is.
+ */
+export function afterPaidLinkPassedOver(result: CheckoutResult): CheckoutResult {
+  if (result.status !== CheckoutStatus.Paid) {
+    return result;
+  }
+
+  return {
+    status: CheckoutStatus.NotPaid,
+    code: CheckoutResultCode.OutcomeUnknown,
+    message:
+      'The checkout could not confirm the result. Confirm the invoice on your server before ' +
+      'you treat it as paid.',
+  };
 }
 
 /** The result for a payer who closed the checkout without finishing. */

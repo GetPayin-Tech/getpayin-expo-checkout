@@ -74,7 +74,7 @@ around it. The gate is the point.
 2. **The launch link never settles a later checkout.** `getInitialURL()` is a _pull_ of
    persistent state and its values are consumed once per process; the `url` event is a
    _push_ and is not deduplicated across sessions. Do not collapse the two: the asymmetry
-   is what stops a forged cold-start link becoming the next checkout's `paid`, while still
+   is what stops a cold-start link becoming the next checkout's `paid`, while still
    letting a byte-identical link settle a second genuine checkout.
 3. **`expectedInvoiceId` downgrades only `paid`.** Rewriting a `not_paid` or `cancelled`
    would lose the reason the payer was given.
@@ -85,9 +85,8 @@ around it. The gate is the point.
    `REFUSED_APP_SCHEMES` holds the rest. `external` hands a URL to the phone, and the page that
    chose it may be issuer-hosted rather than GetPayIn's.
 5. **On iOS, a frame inside the checkout page can only ever `load`.** `isTopFrame` is
-   required, not defaulted: a 3-D Secure page knows the real invoice id, so an `<iframe>`
-   aimed at the return link would report a payment nobody made, and `expectedInvoiceId` is
-   no defence. The view reads the flag through `webview/topFrame.ts`
+   required, not defaulted: a frame must never end the checkout, and `expectedInvoiceId`
+   alone would not stop it. The view reads the flag through `webview/topFrame.ts`
    (`toNavigationRequest`): Android's `react-native-webview` never sends it, in any build,
    so a missing flag there means the page, or no Android checkout in the app's own screen
    could ever end. That makes the rule iOS-only. Never pass `request.isTopFrame` straight
@@ -157,7 +156,7 @@ lines** and 95% of branches. A new pure function needs tests in the same change.
   `vi.resetModules()`, because the launch URL is read at module load. Keep that pattern for
   anything that depends on module-load order.
 - When fixing a bug, write the failing test first. `test/launchUrl.test.ts` and
-  `test/returnUrlSpoofing.test.ts` exist because they caught real ones.
+  `test/returnUrlSpoofing.test.ts` are the model.
 
 ## Before a release
 

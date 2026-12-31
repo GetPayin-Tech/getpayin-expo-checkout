@@ -2,16 +2,19 @@ import * as WebBrowser from 'expo-web-browser';
 
 import { createDeferred } from '../core/deferred';
 import {
+  afterPaidLinkPassedOver,
   cancelledResult,
   invoiceBoundTo,
   matchesReturnUrl,
   resolveReturn,
   returnLinkAnswers,
+  returnLinkSaysPaid,
 } from '../core/returnUrl';
 import type { ReturnResolution } from '../core/returnUrl';
 import { CheckoutResultCode, CheckoutStatus } from '../types';
 import type { CheckoutRequest, CheckoutResult } from '../types';
 import type { DeepLinkWatcher } from './deepLink';
+import { hostAppSchemes } from '../webview/appSchemes';
 import { watchForReturnUrl } from './deepLink';
 
 /**
@@ -72,47 +75,71 @@ function withGrace(promise: Promise<CheckoutResult>): Promise<CheckoutResult | u
  *
  * This is the Android path until Google has approved the client's app: Google Pay runs in
  * a real browser without any approval, where in an app's own web view it does not.
+ *
+ * A watcher answers once, so one that has passed a link over is replaced rather than reused:
+ * this checkout is still waiting for its own link, and the next one may be it.
+ *
+ * Once a link that says `success=1` has been passed over, a later paid result is reported as
+ * `not_paid` with `outcome_unknown`. A sheet that ends `success` with a URL that is not the
+ * return link counts as a link passed over, and so does a link in the return scheme or one
+ * of the app's own schemes that arrives while the sheet is open.
  */
 export async function runBrowserCheckout(request: CheckoutRequest): Promise<CheckoutResult> {
   const { checkoutUrl, options } = request;
   const bound = invoiceBoundTo(options.expectedInvoiceId, checkoutUrl);
+  const state = options.expectedReturnState;
   const resolution: ReturnResolution = {
     ...(bound === undefined ? {} : { expectedInvoiceId: bound }),
+    ...(state === undefined ? {} : { expectedReturnState: state }),
   };
   const deferred = createDeferred<CheckoutResult>();
   let watcher: DeepLinkWatcher | undefined;
   let passedOver = false;
+  let paidLinkPassedOver = false;
 
-  /*
-   * A watcher answers once, so one that has passed a link over is replaced rather than
-   * reused: this checkout is still waiting for its own link, and the next one may be it.
-   */
+  const ownSchemes = hostAppSchemes();
+
+  const settleWith = (url: string): void => {
+    const result = resolveReturn(url, resolution);
+
+    deferred.resolve(paidLinkPassedOver ? afterPaidLinkPassedOver(result) : result);
+  };
+
+  const onOtherAppLink = (url: string): void => {
+    passedOver = true;
+    paidLinkPassedOver = paidLinkPassedOver || returnLinkSaysPaid(url);
+  };
+
+  const watch = (): DeepLinkWatcher =>
+    watchForReturnUrl(options.returnUrl, onLink, onOtherAppLink, ownSchemes);
+
   const onLink = (url: string): void => {
-    if (!returnLinkAnswers(url, bound)) {
+    if (!returnLinkAnswers(url, bound, state)) {
       passedOver = true;
+      paidLinkPassedOver = paidLinkPassedOver || returnLinkSaysPaid(url);
       watcher?.stop();
-      watcher = watchForReturnUrl(options.returnUrl, onLink);
+      watcher = watch();
 
       return;
     }
 
-    deferred.resolve(resolveReturn(url, resolution));
+    settleWith(url);
   };
 
-  watcher = watchForReturnUrl(options.returnUrl, onLink);
+  watcher = watch();
 
   try {
     const session = await WebBrowser.openAuthSessionAsync(checkoutUrl, options.returnUrl);
 
-    if (
-      session.type === 'success' &&
-      typeof session.url === 'string' &&
-      matchesReturnUrl(session.url, options.returnUrl)
-    ) {
-      if (returnLinkAnswers(session.url, bound)) {
-        deferred.resolve(resolveReturn(session.url, resolution));
+    if (session.type === 'success' && typeof session.url === 'string') {
+      if (!matchesReturnUrl(session.url, options.returnUrl)) {
+        passedOver = true;
+        paidLinkPassedOver = paidLinkPassedOver || returnLinkSaysPaid(session.url);
+      } else if (returnLinkAnswers(session.url, bound, state)) {
+        settleWith(session.url);
       } else {
         passedOver = true;
+        paidLinkPassedOver = paidLinkPassedOver || returnLinkSaysPaid(session.url);
       }
     }
 

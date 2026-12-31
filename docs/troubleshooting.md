@@ -25,9 +25,8 @@ The link's signature no longer matches what was signed.
 
 1. **You passed `checkoutUrl` through a navigation parameter.** expo-router decodes it a
    second time. Keep it in memory and hand it straight to `open()`.
-2. **The order title contains unusual characters.** Characters such as `(`, `)` and `'` in
-   `order_title` can break the signature. Keep titles to letters, numbers and spaces, and
-   check with GetPayIn support whether the backend fix for this has shipped.
+2. **The order title contains unusual characters.** Keep `order_title` to letters, numbers
+   and spaces.
 
 ## No Apple Pay button on iPhone
 
@@ -81,10 +80,39 @@ To see which, turn the fallback off and read the failure instead of being handed
 
 ```ts
 fallBackToHostedCheckout: false,
-onHandover: (error) => console.log(error),
+```
+
+Then log the result the sheet ends with. With the fallback off nothing is handed over, so
+`onHandover` is never called; it logs only when the fallback is on.
+
+```ts
+const result = await GetPayInPaymentSheet.show({
+  session,
+  fieldsPageUrl,
+  returnUrl,
+  expectedReturnState: returnState,
+  fallBackToHostedCheckout: false,
+});
+
+console.log(result);
 ```
 
 Turn it back on before you ship. The fallback is what keeps a payer paying.
+
+## The sheet refuses the fields page as outdated
+
+The fields page you host is older than this package: it states no version, or a lower one
+than the package speaks, and the sheet refuses it before any charge rather than read a held
+payment as a decline. The one exception is a wallet page that marks its charge within the
+first 4 seconds after it loads, before it has stated a version: it is not refused, a paid
+answer from it is reported as paid, and any other answer ends the sheet as
+`outcome_unknown`. There is no `page_outdated` result code. The app sees
+`checkout_unavailable`, with `onHandover(error).failure === 'page_outdated'` when
+`fallBackToHostedCheckout` is on (nothing is handed over when it is off), or
+`outcome_unknown` when a wallet the payer opened or a charge had already gone out. A
+payment message that does not say whether the bank answered is refused the same way. Copy `docs/paylink-fields.html` from the release your app depends on
+and host that file at `fieldsPageUrl`, then clear any cache in front of it. The card form
+and the wallet button are checked the same way.
 
 ## The payment sheet shows no saved cards
 
@@ -104,6 +132,13 @@ tested the Android browser sheet will hit this the first time it runs on an iPho
 Another checkout is still open, almost always a double tap on Pay. Guard the button with
 `GetPayInCheckout.busy`, or catch and ignore it.
 
+The payment sheet counts as an open checkout. While your `chargeSavedCard` runs, it lends
+its place to one checkout at a time, meant for the issuer's challenge, opened with
+`GetPayInCheckout.open`. During that time a checkout opened from anywhere takes the place,
+the first one first, and another can take it once that one ends. One opened while the sheet
+is up and no charge is running, or while another is on the loan, is refused with this
+error.
+
 ## A real payment came back as `cancelled`
 
 The browser sheet reported its own dismissal and no return link followed within the grace
@@ -113,8 +148,39 @@ period. Check that the return scheme matches in all three places, as above. Your
 ## A result came back as `not_paid` with a message about a different invoice
 
 `expectedInvoiceId` did its job: the return link named an invoice other than the one this
-checkout was opened for. Either something forged the link, or your code passed the wrong
+checkout was opened for. Either the link did not come from this checkout, or your code passed the wrong
 `expectedInvoiceId`. Check which invoice your server actually created.
+
+## The checkout never ends, or ends as `outcome_unknown`, after the payer paid
+
+If you pass `expectedReturnState`, the return link has to carry it as `state`. It only does
+when your server sent the same value as `return_state` on `/init`, or, for a saved card's
+challenge, put it on the final link your own server builds. A link without it, or with
+another one, is passed over, and the checkout goes on waiting for a link that does not come.
+Check that the value your server sent or built is the value your app passes, and that it is
+1 to 128 letters, digits, `-` and `_`, which is all `/init` accepts.
+
+## A return link reads as `unreadable_return_link` since 0.3.0
+
+The reader refuses a return link whose query carries a name that is not one it reads but
+that a looser reader could take for one: `State`, `STATE`, `externalReference` and the like
+now fold onto `state` and `external_reference`. If your own return URL adds parameters of
+your own, rename any that looks like `success`, `invoice_id`, `invoice_status`, `message`,
+`external_reference` or `state`, in any case or spelling, for example `order_state` or
+`order_ref`.
+
+## The sheet ended with `payment_pending`
+
+The bank has not answered the charge, so the payment may still go through. Do not ask the
+payer to pay again. If it went through, the `invoice.paid` webhook follows. If it did not,
+the invoice becomes payable again later.
+
+## The sheet ended with `card_acceptance_paused`
+
+Card payments are paused for this merchant, so nothing was charged, and the hosted checkout
+is paused too, which is why the sheet does not hand the payer over. Ask your account manager why
+card payments are paused. The wallet button ends the sheet the same way, provided the page you
+host is the one from this release.
 
 ## A 3-D Secure bank app does not open
 

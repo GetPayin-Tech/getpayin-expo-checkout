@@ -12,11 +12,12 @@ import {
 } from '../src/sheet/fieldsProtocol';
 import type { FieldsPayment } from '../src/sheet/fieldsProtocol';
 import { FieldsFailure } from '../src/sheet/fieldsSession';
+import { applyFieldsEvent, emptySnapshot } from '../src/sheet/cardFieldsSnapshot';
 
 const RETURN_URL = 'myapp://payment-return';
 
 describe('parseFieldsEvent', () => {
-  /* The page posts over a channel it could be navigated away from; nothing may throw. */
+  /** The page posts over a channel it could be navigated away from; nothing may throw. */
   it('is nothing for a message nobody can read', () => {
     expect(parseFieldsEvent('not json')).toBeUndefined();
     expect(parseFieldsEvent('[1,2]')).toBeUndefined();
@@ -111,7 +112,7 @@ describe('parseFieldsEvent', () => {
 });
 
 describe('fieldsPageKeyOf', () => {
-  /* The channel carries messages from every frame; only the page itself was handed the key. */
+  /** The channel carries messages from every frame; only the page itself was handed the key. */
   it('reads the key the page puts on its messages', () => {
     expect(fieldsPageKeyOf('{"type":"ready","pageKey":"k1"}')).toBe('k1');
   });
@@ -137,7 +138,7 @@ describe('resultFromPayment', () => {
     });
   });
 
-  /* Only PAID is paid, whatever the charge claimed. */
+  /** Only PAID is paid, whatever the charge claimed. */
   it('refuses a paid claim whose invoice is not paid in full', () => {
     expect(resultFromPayment({ ...approved, paidStatus: 'AUTHORIZED' })).toMatchObject({
       status: CheckoutStatus.NotPaid,
@@ -157,7 +158,7 @@ describe('resultFromPayment', () => {
     ).toMatchObject({ status: CheckoutStatus.NotPaid, message: 'Card declined' });
   });
 
-  /* The link is the artefact a server checks the signature of, so it wins. */
+  /** The link is the artefact a server checks the signature of, so it wins. */
   it('prefers a return link the page handed back', () => {
     const result = resultFromPayment({
       ...approved,
@@ -170,7 +171,7 @@ describe('resultFromPayment', () => {
     });
   });
 
-  /* The link goes through the same rules the JSON does, or a link could settle anything. */
+  /** The link goes through the same rules the JSON does, or a link could settle anything. */
   it('refuses a link naming an invoice other than the one opened', () => {
     const result = resultFromPayment(
       { ...approved, returnUrl: `${RETURN_URL}?success=1&invoice_id=4512&invoice_status=PAID` },
@@ -200,7 +201,7 @@ describe('resultFromPayment', () => {
 });
 
 describe('describeFieldsEvent', () => {
-  /* It says what happened, never what was typed. */
+  /** It says what happened, never what was typed. */
   it('never repeats a value the payer entered', () => {
     const line = describeFieldsEvent({
       type: 'change',
@@ -265,7 +266,7 @@ describe('describeFieldsEvent', () => {
 });
 
 describe('the commands the host sends the page', () => {
-  /* A token that names a payment has no business in a URL, a history or a Referer. */
+  /** A token that names a payment has no business in a URL, a history or a Referer. */
   it('hands the client token over in the command, not in the page’s address', () => {
     const command = startFieldsCommand({
       clientToken: 'eyJpdiI6ZXhhbXBsZQ',
@@ -303,7 +304,7 @@ describe('the commands the host sends the page', () => {
     expect(payCommand()).toBe('window.__paylinkHost && window.__paylinkHost.pay(null);');
   });
 
-  /* An address the charge would ignore is left out, so the page is told one thing. */
+  /** An address the charge would ignore is left out, so the page is told one thing. */
   it('leaves out an address with nothing in it', () => {
     expect(payCommand({ billing: {} })).toContain('pay(null)');
   });
@@ -322,10 +323,10 @@ describe('the commands the host sends the page', () => {
     expect(command).toContain('"attempt":"a1"');
   });
 
-  /*
+  /**
    * The rule lives here rather than at the call site: the gateway drops a block without
    * both names, so a half-named address would be sent and then silently ignored, and the
-   * charge billed to the company's placeholder while the sheet believed otherwise.
+   * charge sent without the address while the sheet believed otherwise.
    */
   it('refuses to send an address the gateway would drop', () => {
     expect(payCommand({ billing: { name: 'Ada', city: 'Cairo', address: '1 Main St' } })).toBe(
@@ -358,18 +359,36 @@ describe('a message carrying only what it must', () => {
 });
 
 describe('an amount the page could not mean', () => {
-  it('is read as no amount at all', () => {
-    expect(parseFieldsEvent('{"type":"ready","amountMinor":1e21,"currency":"USD"}')).toMatchObject({
-      amountMinor: 0,
+  it.each([
+    ['too large to hold', '{"type":"ready","amountMinor":1e21,"currency":"USD"}'],
+    ['written as text', '{"type":"ready","amountMinor":"9742","currency":"USD"}'],
+    ['not a whole number', '{"type":"ready","amountMinor":12.5,"currency":"USD"}'],
+    ['missing', '{"type":"ready","currency":"USD"}'],
+  ])('is read as no amount when it is %s', (_name, raw) => {
+    const event = parseFieldsEvent(raw);
+
+    expect(event).toMatchObject({ type: 'ready' });
+    expect(event).not.toHaveProperty('amountMinor');
+  });
+
+  it('clears an amount an earlier ready message set', () => {
+    const first = applyFieldsEvent(emptySnapshot(), {
+      type: 'ready',
+      amountMinor: 100,
+      currency: 'EGP',
     });
-    expect(parseFieldsEvent('{"type":"ready","amountMinor":"9742"}')).toMatchObject({
-      amountMinor: 0,
-    });
+    const second = applyFieldsEvent(first, { type: 'ready', currency: 'EGP' });
+
+    expect(second.amountMinor).toBeUndefined();
+  });
+
+  it('describes a ready message with no amount', () => {
+    expect(describeFieldsEvent({ type: 'ready', currency: 'EGP' })).toBe('ready no amount EGP');
   });
 });
 
 describe('a charge the gateway refused', () => {
-  /*
+  /**
    * The answer came back over the channel the sheet sent the charge on, carrying that
    * charge's code, so a decline on it is this payer's card being refused. Reading it as
    * another invoice's would close the sheet on a payer who only needs another card.
@@ -394,10 +413,40 @@ describe('a charge the gateway refused', () => {
     expect(forAnother.code).toBeUndefined();
   });
 
-  /* A claim of payment is held to the invoice it was made for, however it arrived. */
+  /** A claim of payment is held to the invoice it was made for, however it arrived. */
   it('is not the same as a payment claimed for another invoice', () => {
     expect(resultFromPayment({ type: 'payment', success: true, invoiceId: 9999 }, 4512).code).toBe(
       CheckoutResultCode.WrongInvoice,
     );
+  });
+});
+
+/**
+ * A page states its version on `ready` and whether the bank answered on every payment.
+ * Reading what a page left out as `0` or `false` would pass an old page off as a current
+ * one, so absent and false are different messages.
+ */
+describe('a field the page may or may not state', () => {
+  it('keeps the version a ready message states', () => {
+    expect(
+      parseFieldsEvent('{"type":"ready","pageVersion":2,"amountMinor":5,"currency":"USD"}'),
+    ).toEqual({ type: 'ready', pageVersion: 2, amountMinor: 5, currency: 'USD' });
+  });
+
+  it('leaves the version out of a ready message that states none', () => {
+    expect(
+      parseFieldsEvent('{"type":"ready","amountMinor":5,"currency":"USD"}'),
+    ).not.toHaveProperty('pageVersion');
+    expect(
+      parseFieldsEvent('{"type":"ready","pageVersion":"2","amountMinor":5,"currency":"USD"}'),
+    ).not.toHaveProperty('pageVersion');
+  });
+
+  it('keeps an explicit false for pending, and leaves it out when it is not stated', () => {
+    expect(parseFieldsEvent('{"type":"payment","success":false,"pending":false}')).toHaveProperty(
+      'pending',
+      false,
+    );
+    expect(parseFieldsEvent('{"type":"payment","success":false}')).not.toHaveProperty('pending');
   });
 });

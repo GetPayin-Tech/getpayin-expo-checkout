@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createSessionHost } from '../src/sessions/sessionHost';
+import { CLOSED_BY_UNMOUNT, createSessionHost } from '../src/sessions/sessionHost';
 import type { CheckoutRequest } from '../src/types';
 import { CheckoutResultCode, CheckoutStatus } from '../src/types';
 
@@ -99,7 +99,7 @@ describe('createSessionHost', () => {
 });
 
 describe('a close nobody can confirm', () => {
-  /*
+  /**
    * The link was passed over and the checkout is still waiting, but the real payment may
    * be running. A payer who gives up and closes has not cancelled anything.
    */
@@ -152,7 +152,7 @@ describe('a close nobody can confirm', () => {
     await expect(second).resolves.toMatchObject({ status: CheckoutStatus.Cancelled });
   });
 
-  /* A failure after the page loaded may come after the charge; before it, nothing ran. */
+  /** A failure after the page loaded may come after the charge; before it, nothing ran. */
   it('reports a failure after the page loaded as unconfirmed', async () => {
     const host = createSessionHost(() => {});
     const pending = host.present(REQUEST);
@@ -186,8 +186,68 @@ describe('a close nobody can confirm', () => {
     host.holdUnconfirmed();
     host.dispose();
 
-    await expect(pending).resolves.toMatchObject({
+    await expect(pending).resolves.toEqual({
+      status: CheckoutStatus.NotPaid,
       code: CheckoutResultCode.OutcomeUnknown,
+      message: CLOSED_BY_UNMOUNT,
     });
+  });
+});
+
+describe('a provider that unmounts with a checkout open', () => {
+  it('answers cancelled with the unmount reason before the page loaded', async () => {
+    const host = createSessionHost(() => {});
+    const pending = host.present(REQUEST);
+
+    host.dispose();
+
+    await expect(pending).resolves.toEqual({
+      status: CheckoutStatus.Cancelled,
+      message: CLOSED_BY_UNMOUNT,
+    });
+  });
+
+  /** The payer may have submitted on a page that loaded, so nobody can say nothing was charged. */
+  it('answers outcome_unknown with the unmount reason after the page loaded', async () => {
+    const host = createSessionHost(() => {});
+    const pending = host.present(REQUEST);
+
+    host.pageLoaded();
+    host.dispose();
+
+    await expect(pending).resolves.toEqual({
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.OutcomeUnknown,
+      message: CLOSED_BY_UNMOUNT,
+    });
+  });
+
+  it('answers once, so a second dispose or a late finish changes nothing', async () => {
+    const onChange = vi.fn();
+    const host = createSessionHost(onChange);
+    const pending = host.present(REQUEST);
+
+    host.pageLoaded();
+    host.dispose();
+    host.dispose();
+    host.finish({ status: CheckoutStatus.Paid });
+
+    await expect(pending).resolves.toMatchObject({ code: CheckoutResultCode.OutcomeUnknown });
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('forgets that a page loaded when the next checkout starts', async () => {
+    const host = createSessionHost(() => {});
+    const first = host.present(REQUEST);
+
+    host.pageLoaded();
+    host.dispose();
+    await first;
+
+    const second = host.present(REQUEST);
+
+    host.dispose();
+
+    await expect(second).resolves.toMatchObject({ status: CheckoutStatus.Cancelled });
   });
 });

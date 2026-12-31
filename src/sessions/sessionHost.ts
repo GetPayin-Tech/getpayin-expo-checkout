@@ -36,7 +36,13 @@ export interface CheckoutSessionHost {
    */
   readonly loadFailed: () => void;
 
-  /** Settles anything still open, for a provider that is going away. */
+  /**
+   * Settles anything still open, for a provider that is going away.
+   *
+   * After the page loaded the payer may already have submitted, and a checkout that passed
+   * over a link may still be paid, so either answers one nobody can confirm. Otherwise
+   * nothing was charged, so the answer is a cancel.
+   */
   readonly dispose: () => void;
 
   /** The checkout being shown, or `undefined` when there is none. */
@@ -56,7 +62,8 @@ const CLOSED_UNCONFIRMED: CheckoutResult = {
   code: CheckoutResultCode.OutcomeUnknown,
   message: CLOSED_BY_PAYER,
 };
-const CLOSED_BY_UNMOUNT = 'The checkout closed because the provider was unmounted.';
+/** What a checkout answers with when the provider showing it goes away. */
+export const CLOSED_BY_UNMOUNT = 'The checkout closed because the provider was unmounted.';
 
 /**
  * Builds the session lifecycle a provider drives, with no React behind it.
@@ -111,7 +118,12 @@ export function createSessionHost(
     loadFailed: () => {
       unconfirmed = unconfirmed || (loaded && active !== undefined);
     },
-    dispose: () => close(CLOSED_BY_UNMOUNT),
+    dispose: () =>
+      settle(
+        unconfirmed || loaded
+          ? { ...CLOSED_UNCONFIRMED, message: CLOSED_BY_UNMOUNT }
+          : cancelledResult(CLOSED_BY_UNMOUNT),
+      ),
     current: () => active?.request,
   };
 }

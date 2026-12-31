@@ -74,9 +74,13 @@ export type { CardBrandName, PaymentWalletName, SavedCard } from './sheet/savedC
 export { formatAmount } from './sheet/amount';
 export {
   FIELDS_CHANNEL_NAME,
+  FIELDS_PAGE_VERSION,
   WALLET_CHALLENGE_ENDED_FRAGMENT,
   WALLET_CHALLENGE_FRAGMENT,
   WALLET_CHARGING_FRAGMENT,
+  WALLET_PAGE_FRAGMENT_PREFIX,
+  WALLET_PAUSED_FRAGMENT,
+  WALLET_PENDING_FRAGMENT,
   WALLET_UNAVAILABLE_FRAGMENT,
   buildFieldsPageHtml,
   paylinkSdkUrl,
@@ -107,11 +111,15 @@ export {
   chargeIsOut,
   emptySheetState,
   isSettling,
+  pausedResult,
+  pendingResult,
   resultOfLeaving,
   savedCardWouldBeSecond,
+  stopResultFor,
   unconfirmedResult,
   verdictForFailure,
   verdictForResult,
+  verdictForSavedCard,
   walletShown,
 } from './sheet/paymentSheetState';
 export type { PaymentSheetState, SheetVerdict } from './sheet/paymentSheetState';
@@ -141,14 +149,17 @@ export {
 
 export { settlePaidClaim } from './core/returnUrl';
 export {
+  RETURN_STATE_PATTERN,
   invoiceBoundTo,
   invoiceIdInCheckoutUrl,
   matchesReturnUrl,
   readCheckoutResult,
   readReturnClaim,
   readReturnInvoiceId,
+  readReturnState,
   resolveReturn,
   returnLinkAnswers,
+  returnStateMatches,
 } from './core/returnUrl';
 export type { ReturnResolution } from './core/returnUrl';
 export { resolvePresentation } from './core/presentation';

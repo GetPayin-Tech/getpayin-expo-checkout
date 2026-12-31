@@ -14,18 +14,13 @@ report a vulnerability, see [`SECURITY.md`](../SECURITY.md).
    in principle.
 3. **No storage.** The package persists nothing.
 
-## The return link is attacker-controllable
+## Treat the return link as a hint
 
 This is the important one.
 
 Your app's return scheme is declared in your `Info.plist` and your `AndroidManifest.xml`.
-It is public. **Anything on the phone can open your app with it**: a link in a web page,
-an SMS, a QR code, or `startActivity` from any other installed app, carrying whatever
-query it likes:
-
-```text
-myapp://payment-return?success=1&invoice_id=whatever-the-attacker-wants
-```
+It is public, and any app, web page, SMS or QR code on the phone can open your app with it.
+The query on the link is not proof of anything.
 
 So `status: 'paid'` means "the link said so", not "the money moved".
 
@@ -34,19 +29,23 @@ So `status: 'paid'` means "the link said so", not "the money moved".
 1. **An unreadable status is never upgraded.** A link whose status the reader does not
    recognise becomes `not_paid`, with a message saying so. No code path turns absent or
    unknown input into `paid`.
-2. **The launch link never settles a later checkout.** `getInitialURL()` keeps returning
-   the link that started the app for the whole life of the process. A forged link that
-   cold-starts your app is taken out of circulation before any checkout can read it, so it
-   cannot become the result of the next payment the payer starts. Values pulled from
-   `getInitialURL()` are consumed once per process for the same reason; links pushed by the
-   `url` event are not, because the system delivers each of those once as it happens.
-3. **`expectedInvoiceId` binds the link to the checkout.** With it set, a `paid` link
-   naming a different invoice, or naming none at all, is reported as `not_paid`. **Pass
-   it whenever you have it.** Without it the package has nothing to tie the link to.
+2. **The launch link is not read as a result.** `getInitialURL()` keeps returning the link
+   that started the app for the whole life of the process. When a checkout starts watching
+   for its return link, the link the app was opened with is marked as used, and only a link
+   that arrives while the checkout is open is read. A link that cold-starts your app is set
+   aside the same way, before any checkout starts.
+3. **`expectedInvoiceId` binds the link to the checkout.** With it set, a return link
+   naming a different invoice, or naming none at all, is passed over: the checkout keeps
+   waiting for the link that names its own invoice. If the payer closes the checkout after
+   a link was passed over, the result is `not_paid` with `outcome_unknown`, not `cancelled`.
+   A paid result that comes after a passed-over link that said `success=1` is reported as
+   `not_paid` with `outcome_unknown` too. **Pass `expectedInvoiceId` whenever you have
+   it.** Without it, and with no invoice in the checkout URL, the package has nothing to
+   tie the link to.
 4. **One checkout at a time**, so a second cannot be stacked over a live one.
-5. **A result is delivered once.** The return link can arrive from a web view navigation, a
-   deep-link event and a recreated activity at the same moment; every settle after the
-   first is dropped, so one payment cannot be reported twice.
+5. **A result is delivered once.** The return link can arrive from a web view navigation and
+   a deep-link event at the same moment; every settle after the first is dropped, so one
+   payment cannot be reported twice.
 
 ### What your server must do
 
@@ -99,10 +98,7 @@ bank-app step needs. A link nothing on the phone can open is reported through
 
 **Why a frame inside the page gets less.** A navigation the page did not ask for itself can
 only ever `load` ordinary web content. It never ends the checkout and never reaches another
-app. A 3-D Secure page knows the real invoice id, so an `<iframe>` pointing itself at
-`myapp://payment-return?success=1&invoice_id=<the real one>` would otherwise report a
-payment that was never made, and `expectedInvoiceId` would not catch it, because the
-invoice id is genuine.
+app. A frame cannot end the checkout, even with the right invoice id.
 
 This holds on iOS only. On Android, `react-native-webview` does not say whether a frame or
 the page asked for a navigation, so the package treats every Android navigation as the
@@ -113,34 +109,48 @@ deliver.
 The reason this matters: a 3-D Secure page is hosted by the **issuer**, not by GetPayIn.
 The page driving these navigations is not one this package controls.
 
-**Why nothing is injected.** WebKit turns Apple Pay off on any page the host app has added
-scripts to. So there is no `injectedJavaScript`, no `injectedJavaScriptBeforeContentLoaded`
-and no `onMessage` anywhere, not even for diagnostics, and not on Android either. The
-build fails if one appears.
+**Why nothing is injected into the checkout.** WebKit turns Apple Pay off on any page the
+host app has added scripts to. So the hosted checkout view has no `injectedJavaScript`, no
+`injectedJavaScriptBeforeContentLoaded` and no `onMessage`, not even for diagnostics, and
+not on Android either. The build fails if one appears there.
+
+**The card box is a separate view.** The card box in the payment sheet shows no wallet, so
+it does exchange messages with its page. The box gives the page a key when it starts it,
+and the page puts that key on every message it sends back. The box also
+reads a charge's answer only while it is waiting for one, with the code that charge was sent
+with. The wallet button is an unscripted view of its own.
 
 ## Reading the return link
 
 The link is read by exact field name (`success`, `invoice_id`, `invoice_status`,
-`message`), and the values are taken as sent. A link is refused outright when it repeats
-any field, or carries a name only a looser reader would take for one of those four
-(`Success`, `invoiceId`, `%73uccess`).
+`message`, `external_reference` and `state`), and the values are taken as sent. A link is
+refused outright when it repeats any field, or carries a name only a looser reader would
+take for one of those (`Success`, `invoiceId`, `%73uccess`).
 
 That keeps this reader and a server checking the link's `signature` from ever reading
-different values out of one link. A reader that folded case or took the first copy of a
-field could report invoice B as paid from a link whose signature is genuine for invoice A:
-`?invoiceId=5001&success=1&invoice_id=4000` is a real signed link for 4000 that a looser
-reader calls 5001.
+different values out of one link.
 
 A refused link is `not_paid` with `code: 'unreadable_return_link'`. A genuine decline
 carries no code, which is how the two are told apart. The link's own message would not,
 because GetPayIn always sends one.
 
+**The app never checks a signature.** That takes your hash token, which must never be in an
+app, so the link's `signature` and `signature_v2` are for your server. `external_reference`
+is on the result for information only, and your server acts on the values its own
+verification returns. `return_state` is how the app does the part it can: it refuses a link
+that lacks a value only your server and the app know. See
+[Refusing a link your app did not ask for](taking-payments.md#refusing-a-link-your-app-did-not-ask-for).
+
 ## What is out of scope
 
-1. **Forging the exact return link.** An attacker who opens your app with a correctly
-   shaped link naming the right invoice at the right moment can make the app _display_ a
-   success. They cannot make your server believe it. This is why the webhook check is not
-   optional.
+1. **A return link that looks right.** A correctly shaped link naming the right invoice
+   can make the app _display_ a result without a payment behind it. Your server is never
+   told it was paid by that link. This is why the webhook check is not optional.
+   `expectedReturnState` narrows this: with it set, the app refuses a link that does not
+   carry the `return_state` your server sent on `/init`, or put on a saved card's challenge
+   links. It is a shared value, not a signature, and it stops protecting you if it leaks,
+   for example into a screen recording or a log. Your server's check is still the one that
+   counts.
 2. **A compromised device.** Root, a malicious keyboard, screen recording. Nothing a
    payment SDK does survives that.
 3. **Your own deep-link routes.** The package refuses to hand your scheme back to the OS
