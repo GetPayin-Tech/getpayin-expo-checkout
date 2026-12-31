@@ -17,6 +17,7 @@ const linking = vi.hoisted(() => ({
 
 vi.mock('expo-web-browser', () => browser);
 
+vi.mock('expo-constants', () => ({ default: { expoConfig: null } }));
 vi.mock('expo-linking', () => ({
   addEventListener: (_type: string, callback: (event: { url: string }) => void) => {
     linking.listeners.push(callback);
@@ -285,6 +286,62 @@ describe('a checkout bound to its own invoice', () => {
 
     await expect(runBrowserCheckout(BOUND)).resolves.toMatchObject({
       status: CheckoutStatus.Paid,
+    });
+  });
+
+  it('reports a close after a link in the return scheme that is not the return link as unconfirmed', async () => {
+    browser.openAuthSessionAsync.mockImplementation(async () => {
+      emit('myapp://orders/42');
+      await wait(10);
+
+      return { type: 'dismiss' };
+    });
+
+    await expect(runBrowserCheckout(BOUND)).resolves.toMatchObject({
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.OutcomeUnknown,
+    });
+  });
+
+  it('reports a later paid result as not paid after an app link that says success=1', async () => {
+    browser.openAuthSessionAsync.mockImplementation(async () => {
+      emit('myapp://orders/42?success=1');
+      emit(`${RETURN_URL}?success=1&invoice_id=4512`);
+      await wait(10);
+
+      return { type: 'dismiss' };
+    });
+
+    await expect(runBrowserCheckout(BOUND)).resolves.toMatchObject({
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.OutcomeUnknown,
+    });
+  });
+
+  it('keeps a paid result after an app link that does not say success=1', async () => {
+    browser.openAuthSessionAsync.mockImplementation(async () => {
+      emit('myapp://orders/42');
+      emit(`${RETURN_URL}?success=1&invoice_id=4512`);
+      await wait(10);
+
+      return { type: 'dismiss' };
+    });
+
+    await expect(runBrowserCheckout(BOUND)).resolves.toMatchObject({
+      status: CheckoutStatus.Paid,
+    });
+  });
+
+  it('reports a later paid result as not paid after a sheet URL that says success=1 and is not the return link', async () => {
+    browser.openAuthSessionAsync.mockImplementation(async () => {
+      setTimeout(() => emit(`${RETURN_URL}?success=1&invoice_id=4512`), 30);
+
+      return { type: 'success', url: 'https://pay.getpayin.com/checkout/abc?success=1' };
+    });
+
+    await expect(runBrowserCheckout(BOUND)).resolves.toMatchObject({
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.OutcomeUnknown,
     });
   });
 

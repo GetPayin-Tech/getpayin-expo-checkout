@@ -1,6 +1,7 @@
 import { classifyNavigation, isOwnSchemeLink } from '../core/navigation';
 import {
   afterPaidLinkPassedOver,
+  matchesReturnUrl,
   resolveReturn,
   returnLinkAnswers,
   returnLinkSaysPaid,
@@ -109,7 +110,12 @@ export function createNavigationHandler(
       return false;
     }
 
-    if (decision === 'block' && !completed && isOwnSchemeLink(request.url, context)) {
+    if (
+      decision === 'block' &&
+      !completed &&
+      (matchesReturnUrl(request.url, options.returnUrl) || isOwnSchemeLink(request.url, context))
+    ) {
+      paidLinkPassedOver = paidLinkPassedOver || returnLinkSaysPaid(request.url);
       options.onPassedOver?.();
     }
 

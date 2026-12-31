@@ -53,6 +53,14 @@ All notable changes to this package are documented here. The format follows
   refused before a charge, does not hear about paused card payments, so the wallet button
   stays up for a charge that is refused every time, and does not hear that a charge came
   from a page that stated no version, so an old page's decline is read as retryable.
+- `CardPagePort` has a required `address` member: `() => string | undefined`, the address the
+  card page is on now. A custom port built on `CardFieldsController` has to add it. The box
+  starts and charges only while that address is on the session's origin, so a port that
+  returns `undefined` leaves the box failed like a page that did not load.
+- `FieldsReady.amountMinor` is now optional. It is left out when the card page's `ready`
+  message has no amount, or one that is not a finite whole number. Code that reads
+  `amountMinor` off a `FieldsReady` has to handle `undefined`; the pay button shows its label
+  then.
 
 ### Added
 
@@ -142,13 +150,15 @@ All notable changes to this package are documented here. The format follows
   starts, so only a link that arrives while the checkout is open is read.
 - `GetPayInPaymentSheet.show()`, `PaymentSheetView` and `WalletButton` bind to
   `session.invoiceId` when no `expectedInvoiceId` is given, as well as to the invoice in the
-  checkout URL, so a result for another invoice is not reported as paid.
-- A `ready` message from the card page whose amount is missing, or is not a finite whole
-  number, leaves `amountMinor` undefined, and the pay button shows its label. `FieldsReady`
-  has an optional `amountMinor` to match.
+  checkout URL.
 - The card box starts only after the loaded page's address is on the session's origin, and
   checks the current address again before a payment. Otherwise it fails the way a page that
-  did not load fails. `CardPagePort` has an optional `address` to read it from.
+  did not load fails.
+- A link in the return scheme or one of the app's own schemes that arrives while the browser
+  sheet is open counts as passed over. A passed-over link that says `success=1` makes a
+  later paid result `not_paid` with `outcome_unknown`, whether it was an app link, the
+  return link opened from a frame on iOS, or a browser sheet that ended `success` with a
+  URL that is not the return link.
 
 ## [0.2.0] - 2026-11-30
 

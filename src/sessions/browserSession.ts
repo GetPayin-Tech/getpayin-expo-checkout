@@ -14,6 +14,7 @@ import type { ReturnResolution } from '../core/returnUrl';
 import { CheckoutResultCode, CheckoutStatus } from '../types';
 import type { CheckoutRequest, CheckoutResult } from '../types';
 import type { DeepLinkWatcher } from './deepLink';
+import { hostAppSchemes } from '../webview/appSchemes';
 import { watchForReturnUrl } from './deepLink';
 
 /**
@@ -80,7 +81,8 @@ function withGrace(promise: Promise<CheckoutResult>): Promise<CheckoutResult | u
  *
  * Once a link that says `success=1` has been passed over, a later paid result is reported as
  * `not_paid` with `outcome_unknown`. A sheet that ends `success` with a URL that is not the
- * return link counts as a link passed over.
+ * return link counts as a link passed over, and so does a link in the return scheme or one
+ * of the app's own schemes that arrives while the sheet is open.
  */
 export async function runBrowserCheckout(request: CheckoutRequest): Promise<CheckoutResult> {
   const { checkoutUrl, options } = request;
@@ -95,18 +97,28 @@ export async function runBrowserCheckout(request: CheckoutRequest): Promise<Chec
   let passedOver = false;
   let paidLinkPassedOver = false;
 
+  const ownSchemes = hostAppSchemes();
+
   const settleWith = (url: string): void => {
     const result = resolveReturn(url, resolution);
 
     deferred.resolve(paidLinkPassedOver ? afterPaidLinkPassedOver(result) : result);
   };
 
+  const onOtherAppLink = (url: string): void => {
+    passedOver = true;
+    paidLinkPassedOver = paidLinkPassedOver || returnLinkSaysPaid(url);
+  };
+
+  const watch = (): DeepLinkWatcher =>
+    watchForReturnUrl(options.returnUrl, onLink, onOtherAppLink, ownSchemes);
+
   const onLink = (url: string): void => {
     if (!returnLinkAnswers(url, bound, state)) {
       passedOver = true;
       paidLinkPassedOver = paidLinkPassedOver || returnLinkSaysPaid(url);
       watcher?.stop();
-      watcher = watchForReturnUrl(options.returnUrl, onLink);
+      watcher = watch();
 
       return;
     }
@@ -114,7 +126,7 @@ export async function runBrowserCheckout(request: CheckoutRequest): Promise<Chec
     settleWith(url);
   };
 
-  watcher = watchForReturnUrl(options.returnUrl, onLink);
+  watcher = watch();
 
   try {
     const session = await WebBrowser.openAuthSessionAsync(checkoutUrl, options.returnUrl);
@@ -122,6 +134,7 @@ export async function runBrowserCheckout(request: CheckoutRequest): Promise<Chec
     if (session.type === 'success' && typeof session.url === 'string') {
       if (!matchesReturnUrl(session.url, options.returnUrl)) {
         passedOver = true;
+        paidLinkPassedOver = paidLinkPassedOver || returnLinkSaysPaid(session.url);
       } else if (returnLinkAnswers(session.url, bound, state)) {
         settleWith(session.url);
       } else {

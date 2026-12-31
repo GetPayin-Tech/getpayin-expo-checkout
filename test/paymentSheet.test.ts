@@ -15,6 +15,7 @@ vi.mock('expo-web-browser', () => ({
   dismissAuthSession: vi.fn(),
   dismissBrowser: vi.fn(),
 }));
+vi.mock('expo-constants', () => ({ default: { expoConfig: null } }));
 vi.mock('expo-linking', () => ({
   addEventListener: () => ({ remove: () => {} }),
   getInitialURL: () => Promise.resolve(null),

@@ -23,6 +23,7 @@ vi.mock('react-native', () => ({ Platform: platform }));
 
 vi.mock('expo-web-browser', () => browser);
 
+vi.mock('expo-constants', () => ({ default: { expoConfig: null } }));
 vi.mock('expo-linking', () => ({
   addEventListener: () => ({ remove: () => {} }),
   getInitialURL: () => Promise.resolve(null),

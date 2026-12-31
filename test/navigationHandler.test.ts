@@ -236,13 +236,49 @@ describe('createNavigationHandler', () => {
     expect(navigateInFrame('https://3ds.issuer.example/challenge')).toBe(true);
   });
 
-  it('completes on a genuine return link after a frame tried the same link', () => {
+  it('completes on a genuine return link after a frame tried a link that says success=0', () => {
     const { navigate, navigateInFrame, onComplete } = buildHandler();
 
-    navigateInFrame('myapp://payment-return?success=1&invoice_id=4512');
+    navigateInFrame('myapp://payment-return?success=0&invoice_id=4512');
 
     expect(navigate('myapp://payment-return?success=1&invoice_id=4512')).toBe(false);
     expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete.mock.calls[0]?.[0]).toMatchObject({ status: CheckoutStatus.Paid });
+  });
+
+  it('counts the return link from a frame as passed over', () => {
+    const { navigate, navigateInFrame, onComplete, onPassedOver } = buildHandler();
+
+    expect(navigateInFrame('myapp://payment-return?success=1&invoice_id=4512')).toBe(false);
+    expect(onPassedOver).toHaveBeenCalledTimes(1);
+
+    navigate('myapp://payment-return?success=1&invoice_id=4512');
+
+    expect(onComplete.mock.calls[0]?.[0]).toMatchObject({
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.OutcomeUnknown,
+    });
+  });
+
+  it('reports a later paid result as not paid after an app link that says success=1', () => {
+    const { navigate, onComplete, onPassedOver } = buildHandler({ ownSchemes: ['otherapp'] });
+
+    navigate('otherapp://home?success=1');
+    navigate('myapp://payment-return?success=1&invoice_id=4512');
+
+    expect(onPassedOver).toHaveBeenCalledTimes(1);
+    expect(onComplete.mock.calls[0]?.[0]).toMatchObject({
+      status: CheckoutStatus.NotPaid,
+      code: CheckoutResultCode.OutcomeUnknown,
+    });
+  });
+
+  it('keeps a paid result after an app link that does not say success=1', () => {
+    const { navigate, onComplete } = buildHandler({ ownSchemes: ['otherapp'] });
+
+    navigate('otherapp://home');
+    navigate('myapp://payment-return?success=1&invoice_id=4512');
+
     expect(onComplete.mock.calls[0]?.[0]).toMatchObject({ status: CheckoutStatus.Paid });
   });
 });

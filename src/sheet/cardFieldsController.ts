@@ -44,7 +44,7 @@ export interface CardPagePort {
    * The box starts and charges only while this is on the session's origin, so a port that
    * cannot say leaves the box in the state of a page that did not load.
    */
-  readonly address?: () => string | undefined;
+  readonly address: () => string | undefined;
 }
 
 const PAGE_NOT_LOADED = 'The card page could not be loaded.';
@@ -469,7 +469,7 @@ export class CardFieldsController {
 
   /** True when the page's current address is on the session's origin. */
   private pageIsOnItsOrigin(): boolean {
-    const address = this.page.address?.();
+    const address = this.page.address();
 
     return address !== undefined && sessionServesFrom(this.options.session, address);
   }

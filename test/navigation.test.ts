@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { classifyNavigation } from '../src/core/navigation';
+import { classifyNavigation, isOwnSchemeLink } from '../src/core/navigation';
 import type { NavigationContext } from '../src/core/navigation';
 
 const RETURN_URL = 'myapp://payment-return';
@@ -97,5 +97,22 @@ describe('classifyNavigation', () => {
   it('still lets a frame inside the page load ordinary web content', () => {
     expect(classifyNavigation('https://3ds.issuer.example/step', subFrame())).toBe('load');
     expect(classifyNavigation('/challenge', subFrame())).toBe('load');
+  });
+});
+
+describe('isOwnSchemeLink', () => {
+  it('is false for the exact return link', () => {
+    expect(isOwnSchemeLink(`${RETURN_URL}?success=1`, topFrame())).toBe(false);
+  });
+
+  it('is true for another link in the return scheme or an app scheme', () => {
+    expect(isOwnSchemeLink('myapp://orders/42', topFrame())).toBe(true);
+    expect(isOwnSchemeLink('otherapp://home', topFrame(['otherapp']))).toBe(true);
+  });
+
+  it('is false for a web page, a bank app link and text that is not a link', () => {
+    expect(isOwnSchemeLink('https://pay.getpayin.com/checkout/abc', topFrame())).toBe(false);
+    expect(isOwnSchemeLink('mybank://authorise/3ds/9', topFrame())).toBe(false);
+    expect(isOwnSchemeLink('not a link', topFrame())).toBe(false);
   });
 });
