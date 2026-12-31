@@ -139,6 +139,7 @@ if (!session) {
   return GetPayInCheckout.open(response.data.checkout_url, {
     returnUrl: 'myapp://payment-return',
     expectedInvoiceId: response.data.invoice_id,
+    expectedReturnState: returnState, // the return_state your server sent on /init
   });
 }
 ```
@@ -152,6 +153,7 @@ const result = await GetPayInPaymentSheet.show({
   session,
   fieldsPageUrl: 'https://shop.example.com/paylink-fields.html',
   returnUrl: 'myapp://payment-return',
+  expectedReturnState: returnState, // the return_state your server sent on /init
   amountLabel: 'EGP 499.00',
   wallets: [PaymentWallet.ApplePay, PaymentWallet.GooglePay],
 });
@@ -263,6 +265,7 @@ const result = await GetPayInPaymentSheet.show({
   session,
   fieldsPageUrl,
   returnUrl,
+  expectedReturnState: returnState,
   fallBackToHostedCheckout: false, // the failures surface instead of being handled
 });
 
@@ -326,6 +329,7 @@ await GetPayInPaymentSheet.show({
   session,
   fieldsPageUrl,
   returnUrl,
+  expectedReturnState: returnState,
   savedCards: await myApi.savedCardsFor(customerId),
   chargeSavedCard: async (card) => {
     const charge = await myApi.chargeSavedCard(card.id, orderId);
@@ -428,6 +432,7 @@ await GetPayInPaymentSheet.show({
   session,
   fieldsPageUrl,
   returnUrl,
+  expectedReturnState: returnState,
   collectBillingAddress: true,
   billingCountry: 'EG',
 });

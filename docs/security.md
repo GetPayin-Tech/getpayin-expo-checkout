@@ -43,9 +43,9 @@ So `status: 'paid'` means "the link said so", not "the money moved".
    it.** Without it, and with no invoice in the checkout URL, the package has nothing to
    tie the link to.
 4. **One checkout at a time**, so a second cannot be stacked over a live one.
-5. **A result is delivered once.** The return link can arrive from a web view navigation, a
-   deep-link event and a recreated activity at the same moment; every settle after the
-   first is dropped, so one payment cannot be reported twice.
+5. **A result is delivered once.** The return link can arrive from a web view navigation and
+   a deep-link event at the same moment; every settle after the first is dropped, so one
+   payment cannot be reported twice.
 
 ### What your server must do
 
@@ -115,8 +115,8 @@ host app has added scripts to. So the hosted checkout view has no `injectedJavaS
 not on Android either. The build fails if one appears there.
 
 **The card box is a separate view.** The card box in the payment sheet shows no wallet, so
-it does exchange messages with its page. The box sends each command with a key it made for
-that page, and the page puts the same key on every message it sends back. The box also
+it does exchange messages with its page. The box gives the page a key when it starts it,
+and the page puts that key on every message it sends back. The box also
 reads a charge's answer only while it is waiting for one, with the code that charge was sent
 with. The wallet button is an unscripted view of its own.
 

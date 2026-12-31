@@ -90,6 +90,7 @@ const result = await GetPayInPaymentSheet.show({
   session,
   fieldsPageUrl,
   returnUrl,
+  expectedReturnState: returnState,
   fallBackToHostedCheckout: false,
 });
 

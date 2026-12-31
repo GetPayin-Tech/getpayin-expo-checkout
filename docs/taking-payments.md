@@ -147,11 +147,12 @@ invoice is already in a terminal state.
 
 ```tsx
 async function retry(order) {
-  const { checkoutUrl, invoiceId } = await myApi.createPayment(order);
+  const { checkoutUrl, invoiceId, returnState } = await myApi.createPayment(order);
 
   return GetPayInCheckout.open(checkoutUrl, {
     returnUrl: 'myapp://payment-return',
     expectedInvoiceId: invoiceId,
+    expectedReturnState: returnState,
   });
 }
 ```
@@ -187,6 +188,7 @@ function CheckoutScreen({ route, navigation }) {
       checkoutUrl={route.params.checkoutUrl}
       returnUrl="myapp://payment-return"
       expectedInvoiceId={route.params.invoiceId}
+      expectedReturnState={route.params.returnState}
       onComplete={(result) => {
         navigation.replace(result.status === 'paid' ? 'ThankYou' : 'Cart');
       }}

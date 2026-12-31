@@ -137,8 +137,10 @@ log it, and never put it on a payment screen.
 
 `onPassedOver` fires when the page went to a return link naming another invoice, or none,
 while this checkout was bound to one — by `expectedInvoiceId`, or by the invoice its own
-`checkoutUrl` names, or a link that did not carry the `expectedReturnState`. That link is not this checkout's answer, so the view stops it and goes
-on waiting. The real payment may still be running, so a screen of your own closed after one
+`checkoutUrl` names, or to a return link that did not carry the `expectedReturnState`. It
+also fires for a link in the return scheme or one of the app's own schemes that is not the
+return link. Such a link is not this checkout's answer, so the view stops it and goes on
+waiting. The real payment may still be running, so a screen of your own closed after one
 should report the payment as something nobody can confirm, never as cancelled.
 
 Do not add `injectedJavaScript`, `onMessage` or any other script to this view or to a web

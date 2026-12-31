@@ -256,10 +256,12 @@ export interface GetPayInCheckoutViewProps extends CheckoutOptions {
   readonly onPageLoaded?: () => void;
 
   /**
-   * Called when the page went to a return link that names another invoice, or none.
+   * Called when the page went to a return link that names another invoice, or none, or to
+   * a link in the return scheme or one of the app's own schemes that is not the return link.
    *
-   * Only with `expectedInvoiceId` set, or when the `checkoutUrl` names its own invoice.
-   * That link is not this checkout's answer, so the view stops it and goes on; but the
+   * A return link is passed over only with `expectedInvoiceId` set, or when the
+   * `checkoutUrl` names its own invoice. Such a link is not this checkout's answer, so the
+   * view stops it and goes on; but the
    * real payment may still be running, so a screen of your own closed after it should
    * report the payment as one nobody can confirm, never as cancelled.
    */

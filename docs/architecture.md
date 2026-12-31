@@ -75,21 +75,16 @@ Two React details in there are load-bearing, not style:
    `headerShown: false` is a blank modal with no way out on iOS, the `open()` promise never
    settles, and the session guard reports busy for the rest of the process.
 
-## Two deep-link sources, treated differently
+## The deep-link watcher
 
-`sessions/deepLink.ts` reads the return link from two places, and the asymmetry is the
-point:
+`sessions/deepLink.ts` reads the return link from the `url` event only. The system
+delivers each link once, as it happens, so a watcher passes on the return link at most once
+and reads only links that arrive while the checkout is open. The link the app was launched
+with is never read as a result.
 
-- The **`url` event** is a push. The system delivers each link once, as it happens. A
-  watcher only has to ignore a second copy of its own.
-- **`getInitialURL()`** is a pull of state that persists. It keeps returning the same link
-  for as long as the activity's intent holds it. Values from it are therefore consumed once
-  per process, and the link the app was _launched_ with is consumed before any checkout can
-  start. It belongs to no session, and letting a later checkout read it would report a
-  payment that never happened.
-
-Getting this wrong is not a style question: it is how a link that cold-starts the
-app could become the next checkout's `paid`.
+A link in the return scheme or in one of the app's other schemes that is not the return
+link goes to a second callback, as often as it arrives. The browser session counts it as a
+link passed over, as the in-app view does.
 
 ## Testing
 
