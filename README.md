@@ -95,6 +95,9 @@ paying. See [Setup](docs/setup.md#expo-router).
 | [Troubleshooting](docs/troubleshooting.md)  | The failures that are silent: no wallet button, HTTP 403, a blank screen.                  |
 | [Architecture](docs/architecture.md)        | How the package is laid out and why, for anyone changing it.                               |
 
+The server API your backend calls is documented in the GetPayIn integration docs:
+<https://pay.getpayin.com/docs/integration>
+
 ## Contributing
 
 [`CONTRIBUTING.md`](CONTRIBUTING.md) has the layering rules, the house style and the
